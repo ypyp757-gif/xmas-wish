@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2026 연말 소원 트리</title>
+<meta name="claude:search" content="A year-end wish tree: a full-screen animated Christmas tree drawn entirely in text characters on a black background. The tree draws itself from the star at the top down to the ground, lights spiral on, colorful ornaments pop in, then it turns slowly in place while lights twinkle and ASCII snow falls. Wishes people submit from their phones fall like small glowing snow behind and in front of the tree. A QR code links to the wish form, and a replay button starts the sequence again. Set on pure black. Dense, glowing, dreamy ASCII art in the style of 3D terminal animations.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Nanum+Gothic+Coding:wght@400;700&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:"Mulmaru Mono";src:url("MulmaruMono.otf") format("opentype");font-display:swap}
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;height:100dvh}
+#replay{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,230,180,.35);background:rgba(0,0,0,.4);color:#ffe9be;display:grid;place-items:center;cursor:pointer;opacity:.45;transition:opacity .2s}
+#replay:hover,#replay:focus-visible{opacity:1;outline:none;box-shadow:0 0 14px rgba(255,210,140,.5)}
+#replay svg{width:20px;height:20px}
+#qr{position:fixed;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;color:#ffe9be;font:14px/1.35 "Nanum Gothic Coding",monospace;text-decoration:none;opacity:.85}
+#qr canvas{width:84px;height:84px;border-radius:8px;background:#fff;padding:6px;box-shadow:0 0 18px rgba(255,210,140,.35)}
+#qr[hidden]{display:none}
+#demo{position:fixed;left:16px;top:14px;color:rgba(255,233,190,.6);font:12px "Nanum Gothic Coding",monospace}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<a id="qr" href="write.html" target="_blank" rel="noopener" hidden><canvas width="1" height="1" aria-label="소원 쓰기 페이지로 가는 QR 코드"></canvas><span>휴대폰으로 찍고<br>소원을 남겨 주세요</span></a>
+<p id="demo" hidden>미리보기: 예시 소원으로 보여 주는 중</p>
+<button id="replay" type="button" aria-label="처음부터 다시 보기" title="처음부터 다시 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+<canvas id="c" role="img" aria-label="문자로 그려진 3D 크리스마스 트리가 위에서부터 그려지고, 전구와 오너먼트가 붙은 뒤 천천히 돌며 반짝입니다"></canvas>
+<script>
+{
+// ---------- utilities ----------
+let seed = 20261225;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const sm = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
+const seg = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+const eob = (x, s = 1.7) => 1 + (s + 1) * (x - 1) ** 3 + s * (x - 1) ** 2;
+const TAU = Math.PI * 2;
+
+// light: from upper left, in front; camera looks along +z
+const LX0 = -0.5, LY0 = 0.58, LZ0 = -0.64, LL = Math.hypot(LX0, LY0, LZ0);
+const LX = LX0 / LL, LY = LY0 / LL, LZ = LZ0 / LL;
+const HL = Math.hypot(LX, LY, LZ - 1), HX = LX / HL, HY = LY / HL, HZ = (LZ - 1) / HL;
+
+// ---------- point sets ----------
+function PS() {
+  const K = ['x', 'y', 'z', 'nx', 'ny', 'nz', 'r', 'g', 'b', 'ap', 'k'], a = { p: [], o: [] };
+  K.forEach((k) => (a[k] = []));
+  a.add = (x, y, z, nx, ny, nz, r, g, b, p, ap, k, o) => {
+    const l = Math.hypot(nx, ny, nz) || 1;
+    a.x.push(x); a.y.push(y); a.z.push(z); a.nx.push(nx / l); a.ny.push(ny / l); a.nz.push(nz / l);
+    a.r.push(r); a.g.push(g); a.b.push(b); a.p.push(p); a.ap.push(ap); a.k.push(k); a.o.push(o == null ? -1 : o);
+  };
+  a.done = () => {
+    const o = { n: a.x.length };
+    K.forEach((k) => (o[k] = Float32Array.from(a[k])));
+    o.p = Int8Array.from(a.p); o.o = Int16Array.from(a.o);
+    return o;
+  };
+  return a;
+}
+const fib = (n) => {
+  const v = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const y = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+    v[i * 3] = Math.cos(a) * r; v[i * 3 + 1] = y; v[i * 3 + 2] = Math.sin(a) * r;
+  }
+  return v;
+};
+
+// the fir: five scalloped tiers
+const TIERS = [0, 1, 2, 3, 4].map((k) => {
+  const top = k === 4, yb = -1 + k * 0.42, h = top ? 0.78 : 0.62, rb = 1 - k * 0.18;
+  return { k, yb, h, yt: yb + h, rb, rt: top ? 0 : rb * 0.3 };
+});
+const TIP = TIERS[4].yt;
+const Rad = (y) => { let m = 0; for (const q of TIERS) if (y >= q.yb && y <= q.yt) m = Math.max(m, q.rb + (q.rt - q.rb) * (y - q.yb) / q.h); return m; };
+const GREENS = [[0.02, 0.24, 0.1], [0.05, 0.5, 0.2], [0.12, 0.74, 0.28], [0.46, 0.93, 0.32]];
+
+function buildTree() {
+  const P = PS(), NT = 74000;
+  const areas = TIERS.map((q) => (q.rb + q.rt) * Math.hypot(q.h, q.rb - q.rt)), tot = areas.reduce((a, b) => a + b);
+  TIERS.forEach((q, i) => {
+    const n = Math.round(NT * areas[i] / tot), slope = (q.rb - q.rt) / q.h;
+    for (let m = 0; m < n;) {
+      const v = rnd();
+      if (rnd() > (q.rb + (q.rt - q.rb) * v) / q.rb) continue;
+      m++;
+      const lon = rnd() * TAU, w = Math.max(0, 1 - v * 3), sc = 0.5 + 0.5 * Math.cos(lon * 9 + q.k * 2.1);
+      const rad = (q.rb + (q.rt - q.rb) * v) * (1 + 0.09 * w * sc), y = q.yb + v * q.h - 0.06 * w * sc;
+      const u = rnd(); let gi = u < 0.16 ? 0 : u < 0.54 ? 1 : u < 0.87 ? 2 : 3;
+      if (w > 0.45 && rnd() < 0.35) gi = Math.min(3, gi + 1);
+      const G = GREENS[gi], j = 0.55;
+      const ap = 1.7 + (TIP - y) / 2.8 * 3.1 + rnd() * 0.1;
+      P.add(Math.cos(lon) * rad, y, Math.sin(lon) * rad, Math.cos(lon) + (rnd() - 0.5) * j, slope + (rnd() - 0.5) * j, Math.sin(lon) + (rnd() - 0.5) * j,
+        G[0], G[1], G[2], q.k, ap, 1);
+    }
+  });
+  for (let i = 0; i < 1800; i++) {
+    const a = rnd() * TAU, y = -1.25 + rnd() * 0.3;
+    P.add(Math.cos(a) * 0.12, y, Math.sin(a) * 0.12, Math.cos(a), 0, Math.sin(a), 0.55, 0.32, 0.16, 9, 4.75 + rnd() * 0.2, 1);
+  }
+  return P.done();
+}
+function buildGround() {
+  const P = PS(), n = 9000, R = 1.6;
+  for (let i = 0; i < n; i++) {
+    const q = Math.sqrt((i + 0.5) / n) * R, a = i * 2.39996, f = 1 - (q / R) ** 2;
+    P.add(Math.cos(a) * q, -1.25, Math.sin(a) * q, (rnd() - 0.5) * 0.9, 1, (rnd() - 0.5) * 0.9, 0.55, 0.62, 1, 10, 4.85 + q * 0.35, 0.32 * f);
+  }
+  return P.done();
+}
+function buildTinsel() {
+  const P = PS(), n = 4200, G = '~~-~=';
+  for (let i = 0; i < n; i++) {
+    const s = i / n, y = 1.27 - s * 2.24, l = s * 7 * TAU + Math.PI, rad = Rad(y) + 0.03;
+    P.add(Math.cos(l) * rad, y - 0.025 * Math.abs(Math.sin(l * 2)), Math.sin(l) * rad, Math.cos(l), 0.4, Math.sin(l),
+      1, 0.76, 0.36, 40, 5 + s * 2.2, 1.05, G.charCodeAt(i % 5));
+  }
+  return P.done();
+}
+function buildStar() {
+  const P = PS(), Ro = 0.2, Ri = 0.088;
+  const pts = Array.from({ length: 10 }, (_, i) => { const a = Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? Ri : Ro; return [Math.cos(a) * q, Math.sin(a) * q]; });
+  const inside = (x, y) => {
+    let c = false;
+    for (let i = 0, j = 9; i < 10; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  for (let n = 0; n < 2400;) {
+    const x = (rnd() - 0.5) * 0.42, y = (rnd() - 0.5) * 0.42;
+    if (!inside(x, y)) continue;
+    n++;
+    const z = rnd() < 0.5 ? -0.025 : 0.025;
+    P.add(x, y, z, x * 1.5, y * 1.5, Math.sign(z), 1, 0.82, 0.38, 30, 0.9 + rnd() * 0.15, 1.25);
+  }
+  return P.done();
+}
+const BULB_COL = [[1, 0.9, 0.68], [1, 0.72, 0.3], [1, 0.32, 0.36], [0.35, 0.62, 1], [1, 0.42, 0.8], [0.4, 0.95, 0.85]];
+function buildBulbs() {
+  const B = [];
+  // two warm LED strands wound round the tree, top to bottom
+  for (const off of [0, Math.PI]) for (let i = 0; i < 1500; i++) {
+    const s = (i + rnd() * 0.5) / 1500, y = 1.32 - s * 2.3, l = s * 9 * TAU + off + (rnd() - 0.5) * 0.06, rad = Rad(y) * 1.07 + 0.045;
+    B.push({ x: Math.cos(l) * rad, y: y - 0.02 * Math.abs(Math.sin(l * 3)), z: Math.sin(l) * rad, c: rnd() < 0.78 ? 0 : 1, ph: rnd() * TAU, sp: 0.8 + rnd() * 1.4, ap: 5 + s * 2.2, s, led: 1 });
+  }
+  // colored bulbs scattered over the branches
+  for (let i = 0; i < 170; i++) {
+    const y = -0.95 + rnd() * 2.25, l = rnd() * TAU, rad = Rad(y) * 1.07 + 0.05;
+    B.push({ x: Math.cos(l) * rad, y, z: Math.sin(l) * rad, c: 2 + ((rnd() * 4) | 0), ph: rnd() * TAU, sp: 0.7 + rnd() * 1.6, ap: 6.2 + rnd() * 1.3, s: 0, led: 0 });
+  }
+  return B;
+}
+const ORN_COL = [[1, 0.16, 0.26], [0.22, 0.5, 1], [1, 0.76, 0.18], [0.86, 0.9, 1], [1, 0.32, 0.78], [0.24, 0.9, 0.84]];
+function buildOrns() {
+  const L = [];
+  for (let t = 0; L.length < 30 && t < 4000; t++) {
+    const y = -0.9 + rnd() * 2.0, l = rnd() * TAU, r = 0.045 + rnd() * 0.028, rad = Rad(y) + r * 0.5;
+    const o = { x: Math.cos(l) * rad, y: y - 0.02, z: Math.sin(l) * rad, r };
+    if (r > Rad(y) * 0.5) continue;
+    if (L.some((q) => Math.hypot(q.x - o.x, q.y - o.y, q.z - o.z) < q.r + o.r + 0.13)) continue;
+    o.col = ORN_COL[L.length % ORN_COL.length];
+    o.ap = 7 + L.length * 0.1;
+    L.push(o);
+  }
+  return L;
+}
+const TREE = buildTree(), GROUND = buildGround(), TINSEL = buildTinsel(), STAR = buildStar(), BULBS = buildBulbs(), ORNS = buildOrns(), SPH = fib(260);
+const STAR_Y = TIP + 0.13;
+const FLAKES = Array.from({ length: 420 }, () => ({ x: (rnd() - 0.5) * 7, y0: rnd() * 4.8, z: -3 + rnd() * 5.6, sp: 0.18 + rnd() * 0.3, ph: rnd() * TAU, d: 0.15 + rnd() * 0.25 }));
+
+// ---------- glyph classes ----------
+const OUTL = new Uint8Array(64); [0, 1, 2, 3, 4, 9].forEach((p) => (OUTL[p] = 1));
+const POOLOF = new Int8Array(64); POOLOF[10] = 2; POOLOF[20] = 1; POOLOF[30] = 3;
+const POOLS = [
+  ['.,:\'`', ':;-=~+', '*x+vso%', '$&#%S@8'],
+  ['..', 'oc', 'oO0', '@O0Q'],
+  ['.\'`', '.:\'', ':;.', ':;='],
+  ['*+', '*+x', '#*%', '@#*'],
+].map((L) => L.map((s) => Array.from(s, (c) => c.charCodeAt(0))));
+const C = (s) => s.charCodeAt(0);
+const outline = (gx, gy) => {
+  const ax = Math.abs(gx), ay = Math.abs(gy);
+  if (ax + ay === 0) return C('+');
+  if (ax > 2 * ay) return C('|');
+  if (ay > 2 * ax) return gy > 0 ? C('_') : C('-');
+  return gx * gy > 0 ? C('/') : C('\\');
+};
+
+// ---------- canvases & grid ----------
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const mk = () => { const c = document.createElement('canvas'); return [c, c.getContext('2d')]; };
+const [art, actx] = mk(), [colC, cctx] = mk(), [b1, b1x] = mk(), [b2, b2x] = mk();
+let DPR = 1, FS, FONT, XS, HM, W, H, cw, ch, cols, rows, N, S, cx, cy, img, bg, Z, PART, OWN, LUM, CR, CG, CB, FL, CHR, HASH, STARS, SPR = [], STARSPR;
+
+function sprite(r, g, b, size) {
+  const [c, x] = mk(); c.width = c.height = size;
+  const gr = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  const col = (a) => `rgba(${r * 255 | 0},${g * 255 | 0},${b * 255 | 0},${a})`;
+  gr.addColorStop(0, col(1)); gr.addColorStop(0.25, col(0.45)); gr.addColorStop(1, col(0));
+  x.fillStyle = gr; x.fillRect(0, 0, size, size);
+  return c;
+}
+SPR = BULB_COL.map((c) => sprite(c[0], c[1], c[2], 64));
+STARSPR = sprite(1, 0.8, 0.45, 128);
+
+function layout() {
+  const dpr = DPR = Math.max(1, Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2.2e6 / Math.max(1, innerWidth * innerHeight))));
+  W = Math.max(1, Math.floor(innerWidth * dpr)); H = Math.max(1, Math.floor(innerHeight * dpr));
+  cv.width = art.width = W; cv.height = art.height = H;
+  const base = Math.min(W, H * 0.62);
+  cw = Math.max(6, Math.min(14, Math.round(base / 128) + coarse)); ch = Math.round(cw * 1.32);
+  cols = Math.ceil(W / cw); rows = Math.ceil(H / ch); N = cols * rows;
+  colC.width = cols; colC.height = rows; img = cctx.createImageData(cols, rows);
+  b1.width = Math.ceil(W / 5); b1.height = Math.ceil(H / 5);
+  b2.width = Math.ceil(W / 16); b2.height = Math.ceil(H / 16);
+  S = Math.min(W * 0.9 / 2.45, H * 0.8 / 3.15);
+  cx = W / 2; cy = H * 0.47 + 0.22 * S;
+  Z = new Float32Array(N); PART = new Int8Array(N); OWN = new Int16Array(N); LUM = new Float32Array(N);
+  CR = new Float32Array(N); CG = new Float32Array(N); CB = new Float32Array(N); FL = new Float32Array(N); CHR = new Uint8Array(N); HM = new Uint8Array(N);
+  HASH = new Int32Array(N);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) HASH[r * cols + c] = (r * 7919 + c * 104729) % 9973;
+  // the letters' font, scaled so one letter advances exactly one cell
+  FS = Math.round(cw * 1.6);
+  FONT = `700 ${FS}px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace`;
+  actx.font = FONT; XS = cw / (actx.measureText('M').width || cw);
+  bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#000'); bg.addColorStop(1, '#000');
+  // background stars, fixed cells
+  const ns = Math.round(N * 0.011); STARS = [];
+  for (let i = 0; i < ns; i++) {
+    const u = Math.random();
+    STARS.push({ k: (Math.random() * N) | 0, ph: Math.random() * TAU, sp: 0.6 + Math.random() * 1.8, b: u < 0.06 ? 1 : u < 0.3 ? 0.7 : 0.4, warm: Math.random() < 0.22 });
+  }
+}
+
+// ---------- per-frame state ----------
+let yc, ys, pc, ps, T;
+const PITCH = -0.13, DIST = 6;
+const halos = [];
+
+function splat(P, yaw, opt) {
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw), spec = opt.spec, rim = opt.rim, cull = opt.cull, oy = opt.oy || 0;
+  for (let i = 0; i < P.n; i++) {
+    const ap = P.ap[i]; if (T < ap) continue;
+    let x = P.x[i], y = P.y[i] + oy, z = P.z[i], nx = P.nx[i], ny = P.ny[i], nz = P.nz[i];
+    let a = x * cyw + z * syw; z = -x * syw + z * cyw; x = a;
+    a = nx * cyw + nz * syw; nz = -nx * syw + nz * cyw; nx = a;
+    a = y * pc - z * ps; z = y * ps + z * pc; y = a;
+    a = ny * pc - nz * ps; nz = ny * ps + nz * pc; ny = a;
+    if (cull && nz > 0.32) continue;
+    const p = DIST / (DIST + z);
+    const c = Math.floor((cx + x * S * p) / cw), r = Math.floor((cy - y * S * p) / ch);
+    if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+    const k = r * cols + c; if (z >= Z[k]) continue;
+    const df = Math.max(0, nx * LX + ny * LY + nz * LZ), sp = spec ? spec * Math.pow(Math.max(0, nx * HX + ny * HY + nz * HZ), 22) : 0;
+    const rm = rim ? rim * (1 - Math.abs(nz)) ** 2 : 0, kb = P.k[i];
+    let R = P.r[i] + sp * (1 - P.r[i]) + rm * 0.45, G = P.g[i] + sp * (1 - P.g[i]) + rm * 0.35, B = P.b[i] + sp * (1 - P.b[i]) + rm;
+    if (kb < 1) { R *= kb; G *= kb; B *= kb; }
+    const f = kb < 1 ? 0 : 1 - sm((T - ap) / 0.55);
+    if (f > 0) { R += (1 - R) * f; G += (1 - G) * f; B += (1 - B) * f; }
+    Z[k] = z; PART[k] = P.p[i]; OWN[k] = P.o[i]; LUM[k] = (0.08 + 0.88 * df + sp) * kb; FL[k] = f;
+    CR[k] = R; CG[k] = G; CB[k] = B;
+  }
+}
+function splatOrns(yaw) {
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw), n = SPH.length / 3;
+  for (const o of ORNS) {
+    if (T < o.ap) continue;
+    const sc = eob(seg(T, o.ap, o.ap + 0.45)) * o.r, f0 = 1 - sm((T - o.ap) / 0.5);
+    for (let i = 0; i < n; i++) {
+      const ux = SPH[i * 3], uy = SPH[i * 3 + 1], uz = SPH[i * 3 + 2];
+      let x = o.x + ux * sc, y = o.y + uy * sc, z = o.z + uz * sc, nx = ux, ny = uy, nz = uz;
+      let a = x * cyw + z * syw; z = -x * syw + z * cyw; x = a;
+      a = nx * cyw + nz * syw; nz = -nx * syw + nz * cyw; nx = a;
+      a = y * pc - z * ps; z = y * ps + z * pc; y = a;
+      a = ny * pc - nz * ps; nz = ny * ps + nz * pc; ny = a;
+      if (nz > 0.25) continue;
+      const p = DIST / (DIST + z);
+      const c = Math.floor((cx + x * S * p) / cw), r = Math.floor((cy - y * S * p) / ch);
+      if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+      const k = r * cols + c; if (z >= Z[k]) continue;
+      const df = Math.max(0, nx * LX + ny * LY + nz * LZ), sp = Math.pow(Math.max(0, nx * HX + ny * HY + nz * HZ), 26) * 1.1;
+      let R = o.col[0] + sp * (1 - o.col[0]), G = o.col[1] + sp * (1 - o.col[1]), B = o.col[2] + sp * (1 - o.col[2]);
+      if (f0 > 0) { R += (1 - R) * f0; G += (1 - G) * f0; B += (1 - B) * f0; }
+      Z[k] = z; PART[k] = 20; OWN[k] = -1; LUM[k] = 0.16 + 0.85 * df + sp; FL[k] = f0;
+      CR[k] = R; CG[k] = G; CB[k] = B;
+    }
+  }
+}
+function cells() {
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const k = r * cols + c, p = PART[k];
+    if (p < 0) { CHR[k] = 32; CR[k] = CG[k] = CB[k] = 0; continue; }
+    const L = LUM[k], d = Z[k];
+    let code = OWN[k], br;
+    if (code >= 0) br = Math.min(1.3, 0.35 + 0.75 * L);
+    else {
+      let edge = false, gx = 0, gy = 0;
+      if (OUTL[p]) {
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const rr = r + dy, cc = c + dx;
+          let out;
+          if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) out = true;
+          else { const kk = rr * cols + cc, nb = PART[kk]; out = nb < 0 || (nb !== p && Z[kk] > d + 0.035); }
+          if (out) { gx += dx; gy += dy; if (!dx || !dy) edge = true; }
+        }
+      }
+      if (edge) { code = outline(gx, gy); br = Math.max(0.88, L); }
+      else {
+        const pool = POOLS[POOLOF[p]][Math.min(3, Math.max(0, (L * 3.1) | 0))], h = HASH[k];
+        code = pool[(h + ((T * 1.5 + h % 11) | 0)) % pool.length];
+        br = Math.min(1, Math.max(0.3, 0.3 + 0.75 * L));
+      }
+    }
+    br *= 1 + FL[k] * 0.9;
+    CHR[k] = code; CR[k] *= br; CG[k] *= br; CB[k] *= br;
+  }
+}
+const bright = (k) => Math.max(CR[k], CG[k], CB[k]);
+function put(r, c, code, R, G, B, k) {
+  if (r < 0 || c < 0 || r >= rows || c >= cols) return;
+  const i = r * cols + c;
+  if (bright(i) >= k * Math.max(R, G, B)) return;
+  CHR[i] = code; CR[i] = R * k; CG[i] = G * k; CB[i] = B * k;
+}
+function rays(r0, c0, reach, R, G, B, s) {
+  for (let d = 1; d <= reach; d++) {
+    const f = (1 - d / (reach + 1)) * s;
+    put(r0, c0 + 2 * d, 45, R, G, B, f); put(r0, c0 - 2 * d, 45, R, G, B, f);
+    put(r0 + d, c0, 124, R, G, B, f); put(r0 - d, c0, 124, R, G, B, f);
+    if (d <= reach >> 1) {
+      const g = f * 0.7;
+      put(r0 + d, c0 + d, 92, R, G, B, g); put(r0 - d, c0 - d, 92, R, G, B, g);
+      put(r0 + d, c0 - d, 47, R, G, B, g); put(r0 - d, c0 + d, 47, R, G, B, g);
+    }
+  }
+}
+function proj(x, y, z, yaw) {
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+  let a = x * cyw + z * syw; z = -x * syw + z * cyw; x = a;
+  a = y * pc - z * ps; z = y * ps + z * pc; y = a;
+  const p = DIST / (DIST + z), px = cx + x * S * p, py = cy - y * S * p;
+  return [px, py, z, Math.floor(px / cw), Math.floor(py / ch)];
+}
+function overlays(yaw) {
+  halos.length = 0; HM.fill(0);
+  // snow, in 3D, behind and in front of the tree
+  const sf = sm(T / 1.5);
+  for (const f of FLAKES) {
+    const y = 2.6 - ((f.y0 + T * f.sp) % 4.8), x = f.x + Math.sin(T * 0.5 + f.ph) * f.d;
+    let z = f.z, a = y * pc - z * ps; z = y * ps + z * pc;
+    const p = DIST / (DIST + z); if (p <= 0) continue;
+    const c = Math.floor((cx + x * S * p) / cw), r = Math.floor((cy - a * S * p) / ch);
+    if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+    const k = r * cols + c; if (z >= Z[k]) continue;
+    const near = sm((1.5 - z) / 4), v = (0.18 + 0.45 * near) * sf;
+    const code = near > 0.75 ? 42 : near > 0.45 ? 43 : 46;
+    if (bright(k) < v) { CHR[k] = code; CR[k] = 0.78 * v; CG[k] = 0.85 * v; CB[k] = v; }
+  }
+  // bulbs
+  for (const b of BULBS) {
+    if (T < b.ap) continue;
+    const [px, py, z, c, r] = proj(b.x, b.y, b.z, yaw);
+    if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+    const k = r * cols + c; if (z > Z[k] + 0.02) continue;
+    const tw = 0.5 + 0.5 * Math.sin(T * b.sp + b.ph), f = 1 - sm((T - b.ap) / 0.4);
+    let v;
+    if (b.led) { const chase = 0.5 + 0.5 * Math.sin(T * 2.2 - b.s * 70); v = 0.62 + 0.26 * chase + 0.12 * tw * tw; }
+    else v = 0.45 + 0.55 * tw * tw;
+    v = Math.max(v, f * 1.2);
+    const col = BULB_COL[b.c], wh = f;
+    const R = col[0] + (1 - col[0]) * wh, G = col[1] + (1 - col[1]) * wh, B = col[2] + (1 - col[2]) * wh;
+    CHR[k] = b.led ? (v > 0.8 ? 42 : v > 0.64 ? 111 : 43) : (v > 0.88 ? 64 : v > 0.62 ? 79 : 111);
+    const m = b.led ? 1.2 : 1.3;
+    CR[k] = R * v * m; CG[k] = G * v * m; CB[k] = B * v * m; Z[k] = z; PART[k] = 50;
+    if (z < 0 && halos.length < 480 && !HM[k] && v > (b.led ? 0.78 : 0.6)) { halos.push(px, py, b.led ? v : v * 1.15, b.c); for (let dy = -2; dy <= 2; dy++) for (let dx = -4; dx <= 4; dx++) { const rr = r + dy, cc = c + dx; if (rr >= 0 && cc >= 0 && rr < rows && cc < cols) HM[rr * cols + cc] = 1; } }
+    if (z < 0 && (b.led ? tw > 0.985 : v > 0.94)) rays(r, c, 2, R, G, B, 0.9);
+  }
+  // star: burst then a slow pulse
+  if (T > 0.9) {
+    const [px, py, , c, r] = proj(0, STAR_Y, 0, 0);
+    const burst = 1 - sm((T - 0.9) / 1.4), pulse = 0.78 + 0.22 * Math.sin(T * 1.7);
+    rays(r, c, Math.round(6 + 9 * burst), 1, 0.86, 0.5, (pulse + burst * 0.6) * sm((T - 0.9) / 0.3));
+    halos.push(px, py, -(pulse * 0.55 + burst * 0.6), 0);
+  }
+}
+
+// ---------- falling wishes ----------
+const WISH = { pool: [], ids: new Set(), fresh: [], deck: [], active: [], next: 0 };
+addEventListener('wish-add', (e) => {
+  for (const w of e.detail.items) {
+    if (!w || WISH.ids.has(w.id) || typeof w.text !== 'string') continue;
+    const text = w.text.replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!text) continue;
+    WISH.ids.add(w.id); WISH.pool.push(text);
+    if (e.detail.live) WISH.fresh.push(text);
+  }
+});
+const [wl, wctx] = mk(), [mc, mctx] = mk(), QR = document.getElementById('qr');
+let WFS = 15, mimg;
+function wishLayout() {
+  wl.width = W; wl.height = H; mc.width = cols; mc.height = rows; mimg = mctx.createImageData(cols, rows);
+  WFS = Math.round(Math.max(10, Math.min(13, Math.min(innerWidth, innerHeight) * 0.019)) * DPR);
+}
+function wrap(g, text, maxW) {
+  const words = text.split(' '), lines = [];
+  let cur = '';
+  const push = (str) => { // break very long runs (Korean has few spaces) by letters
+    while (g.measureText(str).width > maxW) { let i = str.length; while (i > 1 && g.measureText(str.slice(0, i)).width > maxW) i--; lines.push(str.slice(0, i)); str = str.slice(i); }
+    return str;
+  };
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width <= maxW) cur = t; else { if (cur) lines.push(cur); cur = push(w); } }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 3);
+}
+function pickText() {
+  if (WISH.fresh.length) return [WISH.fresh.shift(), true];
+  if (!WISH.pool.length) return [null, false];
+  const showing = new Set(WISH.active.map((a) => a.text));
+  for (let tries = 0; tries < WISH.pool.length + 2; tries++) {
+    if (!WISH.deck.length) WISH.deck = WISH.pool.map((_, i) => i).sort(() => Math.random() - 0.5);
+    const t = WISH.pool[WISH.deck.pop()];
+    if (!showing.has(t) || WISH.pool.length <= WISH.active.length) return [t, false];
+  }
+  return [null, false];
+}
+function spawnWishes(now) {
+  const max = W > H ? 18 : 14;
+  if (T < 8.5 || now < WISH.next) return;
+  if (WISH.active.length >= max && !WISH.fresh.length) return;
+  const [text, fresh] = pickText(); if (!text) return;
+  const u = fresh ? 1 : Math.random(), layer = fresh ? 1 : u < 0.4 ? 0 : u < 0.93 ? 1 : 2;
+  const size = WFS * (layer === 0 ? 0.85 : layer === 2 ? 1.15 : 1) * (fresh ? 1.1 : 1);
+  wctx.font = `400 ${size}px "Mulmaru Mono", "Nanum Gothic Coding", monospace`;
+  const lines = wrap(wctx, text, Math.min(W * 0.6, size * 17)), lh = size * 1.35;
+  const tw = Math.max(...lines.map((l) => wctx.measureText(l).width)), h = lines.length * lh;
+  // place it where the top of the screen is least crowded
+  let best = 0, bx = W / 2;
+  for (let i = 0; i < 8; i++) {
+    const half = tw * (fresh ? 0.6 : 0.5) + 16 * DPR, x = half + Math.random() * Math.max(1, W - 2 * half);
+    let d = 1e9; for (const a of WISH.active) if (a.y(now) < H * 0.3) d = Math.min(d, Math.abs(a.x - x) - (a.tw + tw) / 2);
+    if (d > best) { best = d; bx = x; }
+  }
+  const dur = 18 + Math.random() * 3 - (layer === 2 ? 3 : 0);
+  const y0 = fresh ? H * 0.07 : -h - 10 * DPR, v = (H + h + 20 * DPR - y0) / dur;
+  const w = { text, lines, lh, tw, h, size, layer, fresh, x: bx, t0: now, v, y0, ph: Math.random() * TAU, sw: (8 + Math.random() * 14) * DPR,
+    a: layer === 0 ? 0.5 : layer === 2 ? 0.6 : 0.88 };
+  w.y = (t) => w.y0 + (t - w.t0) * w.v;
+  WISH.active.push(w);
+  WISH.next = now + (fresh ? 0.4 : 0.9 + Math.random() * 0.9);
+}
+function drawWish(g, w, now) {
+  const age = now - w.t0, y = w.y(now), x = w.x + Math.sin(age * 0.9 + w.ph) * w.sw;
+  // like snow: fully lit near the top, then melts away as it falls lower
+  const fade = Math.min(1, age / 1.4) * (1 - sm((y + w.h / 2 - H * 0.2) / (H * 0.72)));
+  const pop = w.fresh ? 1 - sm(age / 2.2) : 0, sc = 1 + 0.15 * pop;
+  g.globalAlpha = Math.min(1, w.a * fade + pop * 0.4);
+  g.font = `400 ${w.size * sc}px "Mulmaru Mono", "Nanum Gothic Coding", monospace`;
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  g.fillStyle = pop > 0.05 ? `rgb(255,${244 + 11 * pop | 0},${222 + 33 * pop | 0})` : '#ffeed4';
+  g.shadowColor = 'rgba(255,196,110,0.9)'; g.shadowBlur = (w.layer === 2 ? 14 : 7) * DPR + 26 * DPR * pop;
+  w.lines.forEach((l, i) => g.fillText(l, x, y + i * w.lh * sc));
+}
+function wishes(now) {
+  spawnWishes(now);
+  WISH.active = WISH.active.filter((w) => w.y(now) + w.h / 2 < H * 0.93);
+  if (!WISH.active.length) return;
+  // most wishes fall BEHIND the tree: drawn on their own canvas, then the tree's letters (and the QR corner) cut them out.
+  // a new wish stays in front for its first seconds so the sender sees it arrive.
+  const inFront = (w) => w.layer === 2 || (w.fresh && now - w.t0 < 3.5);
+  const back = WISH.active.filter((w) => !inFront(w));
+  if (back.length) {
+    wctx.setTransform(1, 0, 0, 1, 0, 0); wctx.globalCompositeOperation = 'source-over'; wctx.clearRect(0, 0, W, H);
+    back.forEach((w) => drawWish(wctx, w, now));
+    const m = mimg.data;
+    for (let k = 0, j = 0; k < N; k++, j += 4) { m[j + 3] = PART[k] >= 0 && PART[k] !== 10 ? 255 : 0; }
+    mctx.putImageData(mimg, 0, 0);
+    wctx.shadowBlur = 0; wctx.globalAlpha = 1; wctx.globalCompositeOperation = 'destination-out';
+    wctx.drawImage(mc, 0, 0, cols * cw, rows * ch);
+    if (!QR.hidden) { const r = QR.getBoundingClientRect(); wctx.fillRect((r.left - 8) * DPR, (r.top - 8) * DPR, (r.width + 16) * DPR, (r.height + 16) * DPR); }
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1; ctx.drawImage(wl, 0, 0);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  for (const w of WISH.active) if (inFront(w)) drawWish(ctx, w, now);
+  ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+}
+
+function draw() {
+  // white glyphs on black, then tint by the colour grid
+  actx.globalCompositeOperation = 'source-over';
+  actx.fillStyle = '#000'; actx.fillRect(0, 0, W, H);
+  // one text call per row instead of one per letter; the font is stretched so each letter is exactly one cell wide
+  actx.fillStyle = '#fff'; actx.font = FONT; actx.textAlign = 'left'; actx.textBaseline = 'middle';
+  actx.setTransform(XS, 0, 0, 1, 0, 0);
+  for (let r = 0; r < rows; r++) {
+    const line = String.fromCharCode.apply(null, CHR.subarray(r * cols, r * cols + cols));
+    if (line.trim()) actx.fillText(line, 0, r * ch + ch / 2 + FS * 0.04);
+  }
+  actx.setTransform(1, 0, 0, 1, 0, 0);
+  const d = img.data;
+  for (let k = 0, j = 0; k < N; k++, j += 4) {
+    d[j] = CR[k] * 255; d[j + 1] = CG[k] * 255; d[j + 2] = CB[k] * 255; d[j + 3] = 255;
+  }
+  cctx.putImageData(img, 0, 0);
+  actx.globalCompositeOperation = 'multiply';
+  actx.imageSmoothingEnabled = false;
+  actx.drawImage(colC, 0, 0, cols * cw, rows * ch);
+  actx.imageSmoothingEnabled = true;
+  // compose: night sky, the letters, halos, then two layers of bloom
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(art, 0, 0);
+  for (let i = 0; i < halos.length; i += 4) {
+    const v = halos[i + 2];
+    if (v < 0) { const sz = cw * 32; ctx.globalAlpha = Math.min(1, -v * 1.2); ctx.drawImage(STARSPR, halos[i] - sz / 2, halos[i + 1] - sz / 2, sz, sz); }
+    else { const sz = cw * 9; ctx.globalAlpha = Math.min(1, v * 0.75); ctx.drawImage(SPR[halos[i + 3]], halos[i] - sz / 2, halos[i + 1] - sz / 2, sz, sz); }
+  }
+  b1x.drawImage(art, 0, 0, b1.width, b1.height);
+  b2x.drawImage(b1, 0, 0, b2.width, b2.height);
+  ctx.globalAlpha = 0.6; ctx.drawImage(b1, 0, 0, W, H);
+  ctx.globalAlpha = 0.5; ctx.drawImage(b2, 0, 0, W, H);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+}
+
+function frame(now) {
+  // slower devices: after a few seconds of heavy frames, use slightly larger letters
+  if (last) { ema = ema * 0.95 + (now - last) * 0.05; slow = ema > 45 ? slow + 1 : 0; if (slow > 90 && coarse < 3) { coarse++; slow = 0; ema = 16; layout(); wishLayout(); } }
+  last = now;
+  T = window.__T != null ? window.__T : (now - t0) / 1000;
+  const yaw = 0.6 + 0.2 * T;
+  pc = Math.cos(PITCH); ps = Math.sin(PITCH);
+  Z.fill(1e9); PART.fill(-1);
+  splat(TREE, yaw, { spec: 0.22, rim: 0.16, cull: true });
+  
+  splatOrns(yaw);
+  splat(GROUND, yaw, { spec: 0, rim: 0, cull: false });
+  splat(STAR, 0.25 * Math.sin(T * 0.6), { spec: 0.5, rim: 0, cull: false, oy: STAR_Y });
+  cells();
+  overlays(yaw);
+  draw();
+  wishes(now / 1000);
+  requestAnimationFrame(frame);
+}
+
+let t0 = 0, timer, coarse = 0, last = 0, ema = 16, slow = 0;
+addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { layout(); wishLayout(); }, 150); });
+const start = () => { if (t0) return; layout(); wishLayout(); t0 = performance.now(); requestAnimationFrame(frame); };
+(document.fonts && document.fonts.load ? document.fonts.load('700 20px "JetBrains Mono"') : Promise.resolve()).then(start, start);
+if (document.fonts && document.fonts.load) document.fonts.load('16px "Mulmaru Mono"').catch(() => {});
+setTimeout(start, 1500);
+const replay = () => { if (t0) { t0 = performance.now(); WISH.active.length = 0; } };
+document.getElementById('replay').addEventListener('click', replay);
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey) return;
+  if (e.key === 'r' || e.key === 'R') replay();
+  if (e.key === 'q' || e.key === 'Q') { const q = document.getElementById('qr'); q.hidden = !q.hidden; }
+});
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="config.js"></script>
+<script>
+{
+  // QR code pointing at the wish form next to this page
+  const a = document.getElementById('qr'), url = new URL('write.html', location.href).href;
+  a.href = url;
+  if (window.qrcode && location.protocol.startsWith('http')) {
+    const q = qrcode(0, 'M'); q.addData(url); q.make();
+    const n = q.getModuleCount(), c = a.querySelector('canvas'), s = 6; c.width = c.height = n * s;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect(k * s, r * s, s, s);
+    a.hidden = false;
+  }
+  // no database set up yet (or #demo): show sample wishes so the look can be judged
+  const cfg = window.FIREBASE_CONFIG;
+  if (!cfg || !cfg.apiKey || location.hash === '#demo') {
+    document.getElementById('demo').hidden = false;
+    const S = ['내년엔 모두 건강하게', '우리 팀 내년에도 화이팅', '연봉 협상 성공하게 해주세요', '야근 없는 2027', '다들 올해 정말 고생 많았어요',
+      '가족이랑 여행 가고 싶다', '새해엔 운동 꾸준히 하기', 'Happy new year!', '좋은 사람들과 계속 함께하길', '로또 1등 되게 해주세요',
+      '이번 프로젝트 무사히 런칭!', '내년엔 덜 아프고 더 웃기', '고양이랑 오래오래 행복하기', '모두 원하는 일 이루길', '주 4일제 가즈아'];
+    setTimeout(() => dispatchEvent(new CustomEvent('wish-add', { detail: { items: S.map((text, i) => ({ id: 'demo' + i, text })), live: false } })), 500);
+    let n = 0;
+    setInterval(() => dispatchEvent(new CustomEvent('wish-add', { detail: { items: [{ id: 'live' + n, text: '방금 들어온 소원 ' + (++n) }], live: true } })), 15000);
+  }
+}
+</script>
+<script type="module">
+const cfg = window.FIREBASE_CONFIG;
+if (cfg && cfg.apiKey && location.hash !== '#demo') {
+  const { initializeApp } = await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js');
+  const { getFirestore, collection, query, orderBy, limit, onSnapshot } = await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js');
+  const db = getFirestore(initializeApp(cfg));
+  let first = true;
+  onSnapshot(query(collection(db, 'wishes'), orderBy('createdAt', 'desc'), limit(500)), (snap) => {
+    const items = (first ? snap.docs : snap.docChanges().filter((c) => c.type === 'added').map((c) => c.doc)).map((d) => ({ id: d.id, text: d.data().text }));
+    dispatchEvent(new CustomEvent('wish-add', { detail: { items, live: !first } }));
+    first = false;
+  }, (err) => console.error('wishes', err));
+}
+</script>
+</body>
+</html>

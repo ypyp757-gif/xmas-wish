@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>2026 연말 소원 남기기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic+Coding:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#000;color:#ffeed4}
+body{font:16px/1.55 "Nanum Gothic Coding",ui-monospace,monospace;display:grid;place-items:center;min-height:100vh;min-height:100dvh;padding:24px max(20px,env(safe-area-inset-left)) max(24px,env(safe-area-inset-bottom))}
+main{width:100%;max-width:440px}
+pre{margin:0 0 20px;text-align:center;font:700 13px/1.15 "Nanum Gothic Coding",monospace;color:#3fd36a;text-shadow:0 0 10px rgba(63,211,106,.55)}
+pre b{color:#ffd27a;text-shadow:0 0 12px rgba(255,200,110,.9)}
+pre i{font-style:normal;color:#ffeed4;text-shadow:0 0 8px rgba(255,220,170,.8)}
+h1{margin:0 0 6px;font-size:24px;line-height:1.2;text-align:center;color:#fff}
+p{margin:0 0 22px;text-align:center;color:rgba(255,238,212,.7);font-size:15px}
+label{display:block;margin-bottom:8px;font-size:14px;color:rgba(255,238,212,.8)}
+textarea{width:100%;min-height:110px;resize:none;padding:14px;border-radius:12px;border:1px solid rgba(255,210,140,.35);background:#0b0b0b;color:#fff;font:16px/1.5 "Nanum Gothic Coding",monospace;outline:none}
+textarea:focus{border-color:#ffd27a;box-shadow:0 0 0 3px rgba(255,210,122,.2)}
+.row{display:flex;justify-content:space-between;align-items:center;margin:8px 2px 18px;font-size:13px;color:rgba(255,238,212,.6)}
+button{width:100%;min-height:52px;border:0;border-radius:12px;background:#ffd27a;color:#1a1200;font:700 17px "Nanum Gothic Coding",monospace;cursor:pointer;box-shadow:0 0 22px rgba(255,200,110,.4)}
+button:disabled{opacity:.45;cursor:default;box-shadow:none}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#msg{min-height:24px;margin-top:16px;text-align:center;font-size:15px}
+#msg.ok{color:#ffd27a}#msg.err{color:#ff8a8a}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<pre aria-hidden="true"><b>*</b>
+/<i>o</i>\
+/*.<i>o</i>.\
+/.<i>o</i>.*.<i>o</i>\
+/*.<i>o</i>.*.<i>o</i>.\
+|_|</pre>
+<h1>2026 연말 소원</h1>
+<p>이름 없이 익명으로 보내져요.<br>보내면 트리 화면에 눈처럼 내려요.</p>
+<form id="f">
+<label for="t">나의 연말 소원</label>
+<textarea id="t" maxlength="40" placeholder="예: 내년엔 모두 건강하게" required></textarea>
+<div class="row"><span id="hint">40자까지</span><span id="cnt">0 / 40</span></div>
+<button id="b" type="submit">소원 보내기</button>
+</form>
+<div id="msg" role="status" aria-live="polite"></div>
+</main>
+<script src="config.js"></script>
+<script type="module">
+const t = document.getElementById('t'), b = document.getElementById('b'), cnt = document.getElementById('cnt'), msg = document.getElementById('msg');
+const MAX = 40, WAIT = 20; // seconds between two wishes from one phone
+const BAD = ['씨발', '시발', 'ㅅㅂ', '병신', 'ㅂㅅ', '개새', '좆', '존나', '지랄', '꺼져', '닥쳐', 'fuck', 'shit', 'bitch'];
+const say = (text, cls) => { msg.textContent = text; msg.className = cls || ''; };
+const len = (s) => Array.from(s).length;
+t.addEventListener('input', () => { cnt.textContent = len(t.value) + ' / ' + MAX; });
+
+const cfg = window.FIREBASE_CONFIG;
+let addWish = null;
+if (cfg && cfg.apiKey) {
+  const { initializeApp } = await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js');
+  const { getFirestore, collection, addDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js');
+  const col = collection(getFirestore(initializeApp(cfg)), 'wishes');
+  addWish = (text) => addDoc(col, { text, createdAt: serverTimestamp() });
+} else {
+  say('아직 저장소가 연결되지 않았어요. 준비되면 보낼 수 있어요.', 'err');
+}
+
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = t.value.replace(/\s+/g, ' ').trim();
+  if (!text) return say('소원을 한 줄 적어 주세요.', 'err');
+  if (len(text) > MAX) return say(MAX + '자까지 쓸 수 있어요.', 'err');
+  const low = text.toLowerCase().replace(/\s/g, '');
+  if (BAD.some((w) => low.includes(w))) return say('조금만 순화해서 다시 써 주세요.', 'err');
+  let last = 0; try { last = +localStorage.getItem('wish-last') || 0; } catch (_) {}
+  const left = Math.ceil(WAIT - (Date.now() - last) / 1000);
+  if (left > 0) return say(left + '초 뒤에 하나 더 보낼 수 있어요.', 'err');
+  if (!addWish) return say('아직 저장소가 연결되지 않았어요.', 'err');
+  b.disabled = true; say('보내는 중…');
+  try {
+    await addWish(text);
+    try { localStorage.setItem('wish-last', String(Date.now())); } catch (_) {}
+    t.value = ''; cnt.textContent = '0 / ' + MAX;
+    say('소원을 보냈어요! 트리 화면을 확인해 보세요.', 'ok');
+  } catch (err) {
+    console.error(err); say('보내지 못했어요. 잠시 뒤 다시 시도해 주세요.', 'err');
+  } finally { b.disabled = false; }
+});
+</script>
+</body>
+</html>
