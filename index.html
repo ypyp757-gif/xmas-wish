@@ -4,28 +4,76 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>2026 연말 소원 트리</title>
-<meta name="claude:search" content="A year-end wish tree: a full-screen animated Christmas tree drawn entirely in text characters on a black background. The tree draws itself from the star at the top down to the ground, lights spiral on, colorful ornaments pop in, then it turns slowly in place while lights twinkle and ASCII snow falls. Wishes people submit from their phones fall like small glowing snow behind and in front of the tree. A QR code links to the wish form, and a replay button starts the sequence again. Set on pure black. Dense, glowing, dreamy ASCII art in the style of 3D terminal animations.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Nanum+Gothic+Coding:wght@400;700&display=swap" rel="stylesheet">
+<meta name="claude:search" content="A year-end wish tree: a full-screen animated Christmas tree drawn entirely in text characters on a black background. The tree draws itself from the star at the top down to the ground, lights spiral on, colorful ornaments pop in, then it turns slowly in place while lights twinkle and ASCII snow falls. Wishes people leave from the same screen, through an ASCII-framed bottom sheet, fly up into the sky with a trail of characters and then fall like small glowing snow that melts away lower down. All text is set in the pixel font Mulmaru Mono. A replay button starts the sequence again. Set on pure black. Dense, glowing, dreamy ASCII art in the style of 3D terminal animations.">
+<link rel="preload" href="MulmaruMono.otf" as="font" type="font/otf" crossorigin>
 <style>
-@font-face{font-family:"Mulmaru Mono";src:url("MulmaruMono.otf") format("opentype");font-display:swap}
+@font-face{font-family:"Mulmaru Mono";src:url("MulmaruMono.otf") format("opentype");font-display:block}
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
 canvas{display:block;width:100vw;height:100vh;height:100dvh}
 #replay{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,230,180,.35);background:rgba(0,0,0,.4);color:#ffe9be;display:grid;place-items:center;cursor:pointer;opacity:.45;transition:opacity .2s}
 #replay:hover,#replay:focus-visible{opacity:1;outline:none;box-shadow:0 0 14px rgba(255,210,140,.5)}
 #replay svg{width:20px;height:20px}
-#qr{position:fixed;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;color:#ffe9be;font:14px/1.35 "Nanum Gothic Coding",monospace;text-decoration:none;opacity:.85}
-#qr canvas{width:84px;height:84px;border-radius:8px;background:#fff;padding:6px;box-shadow:0 0 18px rgba(255,210,140,.35)}
-#qr[hidden]{display:none}
-#demo{position:fixed;left:16px;top:14px;color:rgba(255,233,190,.6);font:12px "Nanum Gothic Coding",monospace}
+#demo{position:fixed;left:16px;top:14px;margin:0;color:rgba(255,233,190,.6);font:12px "Mulmaru Mono",monospace}
+/* ---- ASCII UI: every box border is drawn in text characters on a canvas (.frame) ---- */
+button,textarea{font-family:"Mulmaru Mono",monospace}
+.box{position:relative}
+.box>canvas.frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#ask{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:15px 26px;border:0;background:rgba(0,0,0,.55);color:#ffd27a;font-size:18px;line-height:18px;white-space:nowrap;cursor:pointer;text-shadow:0 0 10px rgba(255,200,110,.85);--fc:#ffd27a}
+#ask .tw{display:inline-block;animation:tw 1.6s steps(2) infinite}
+#ask .tw+span+.tw{animation-delay:.8s}
+#ask:hover,#ask:focus-visible{outline:none;background:rgba(255,210,122,.16);text-shadow:0 0 14px rgba(255,210,140,1)}
+#ask[aria-expanded="true"]{opacity:0;pointer-events:none}
+@keyframes tw{50%{opacity:.25}}
+#sheet{position:fixed;inset:0;z-index:5}
+#sheet[hidden]{display:none}
+#sheet .scrim{position:absolute;inset:0;background:rgba(0,0,0,.45);opacity:0;transition:opacity .25s}
+#sheet.open .scrim{opacity:1}
+#wf{position:absolute;left:50%;bottom:0;width:min(520px,calc(100vw - 20px));box-sizing:border-box;margin:0;padding:30px 30px max(26px,env(safe-area-inset-bottom));background:rgba(4,4,4,.94);color:#ffeed4;transform:translate(-50%,105%);transition:transform .32s steps(8);--fc:#ffd27a}
+#sheet.open #wf{transform:translate(-50%,-10px)}
+#wf .art{margin:0 0 6px;text-align:center;font:12px/12px "Mulmaru Mono",monospace;color:#3fd36a;text-shadow:0 0 8px rgba(63,211,106,.6);white-space:pre}
+#wf .art b{font-weight:400;color:#ffd27a;text-shadow:0 0 10px rgba(255,200,110,.9)}
+#wf h2{margin:0 0 6px;text-align:center;font:400 24px/28px "Mulmaru Mono",monospace;color:#fff;text-shadow:0 0 12px rgba(255,220,170,.55)}
+#wf .sub{margin:0 0 18px;text-align:center;font:12px/18px "Mulmaru Mono",monospace;color:rgba(255,238,212,.62)}
+#wf .field{padding:14px 16px;--fc:rgba(255,210,140,.55)}
+#wf .field:focus-within{--fc:#ffd27a}
+#wt{display:block;width:100%;height:54px;margin:0;padding:0;border:0;resize:none;background:transparent;color:#fff;font-size:18px;line-height:27px;outline:none;caret-color:#ffd27a}
+#wt::placeholder{color:rgba(255,238,212,.35)}
+#wf .row{display:flex;justify-content:space-between;gap:12px;margin:10px 2px 16px;font:12px/16px "Mulmaru Mono",monospace;color:rgba(255,238,212,.6)}
+#wmsg.err{color:#ff9a8a}#wmsg.ok{color:#ffd27a}
+#wf .acts{display:flex;gap:10px}
+#wf .btn{flex:1;min-height:52px;padding:0 10px;border:0;background:transparent;color:#ffeed4;font-size:18px;cursor:pointer;--fc:rgba(255,238,212,.45)}
+#wf .btn.pri{flex:1.6;color:#1a1200;background:#ffd27a;--fc:#fff3cf;box-shadow:0 0 22px rgba(255,200,110,.35)}
+#wf .btn:hover,#wf .btn:focus-visible{outline:none;--fc:#fff}
+#wf .btn.pri:hover,#wf .btn.pri:focus-visible{background:#ffe2a3}
+#wf .btn:disabled{opacity:.45;cursor:default}
+/* the flight to the sky */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden;font-family:"Mulmaru Mono",monospace}
+#fx .fly{position:absolute;left:0;top:0;white-space:nowrap;color:#fff6e4;text-shadow:0 0 8px rgba(255,196,110,.95),0 0 22px rgba(255,170,80,.6);will-change:transform}
+#fx .p{position:absolute;left:0;top:0;color:#ffd27a;text-shadow:0 0 6px rgba(255,190,100,.9);will-change:transform,opacity}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);margin:0;padding:8px 12px;background:rgba(0,0,0,.7);color:#ff9a8a;font:12px "Mulmaru Mono",monospace;z-index:7}
+#toast[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<a id="qr" href="write.html" target="_blank" rel="noopener" hidden><canvas width="1" height="1" aria-label="소원 쓰기 페이지로 가는 QR 코드"></canvas><span>휴대폰으로 찍고<br>소원을 남겨 주세요</span></a>
 <p id="demo" hidden>미리보기: 예시 소원으로 보여 주는 중</p>
 <button id="replay" type="button" aria-label="처음부터 다시 보기" title="처음부터 다시 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
 <canvas id="c" role="img" aria-label="문자로 그려진 3D 크리스마스 트리가 위에서부터 그려지고, 전구와 오너먼트가 붙은 뒤 천천히 돌며 반짝입니다"></canvas>
+<button id="ask" class="box" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet"><span class="tw" aria-hidden="true">*</span> <span>내년 소원 남기기</span> <span class="tw" aria-hidden="true">*</span></button>
+<div id="sheet" hidden>
+  <div class="scrim" data-close></div>
+  <form id="wf" class="box" role="dialog" aria-modal="true" aria-labelledby="wh" autocomplete="off" novalidate>
+<pre class="art" aria-hidden="true">  <b>*</b>  .  <b>+</b>  .  <b>*</b>
+ . ' <b>2027</b> ' .</pre>
+    <h2 id="wh">내년 소원 남기기</h2>
+    <p class="sub">이름 없이 익명으로, 트리 위 하늘로 보내져요</p>
+    <div class="field box"><textarea id="wt" maxlength="40" rows="2" enterkeyhint="send" placeholder="예: 내년엔 모두 건강하게" aria-label="나의 내년 소원" aria-describedby="wmsg"></textarea></div>
+    <div class="row"><span id="wmsg" role="status" aria-live="polite">40자까지 쓸 수 있어요</span><span id="wcnt">0/40</span></div>
+    <div class="acts"><button type="button" class="btn box" data-close>닫기</button><button type="submit" class="btn box pri" id="wsend">하늘로 보내기 ↑</button></div>
+  </form>
+</div>
+<div id="fx" aria-hidden="true"></div>
+<p id="toast" role="alert" hidden></p>
 <script>
 {
 // ---------- utilities ----------
@@ -224,7 +272,7 @@ function layout() {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) HASH[r * cols + c] = (r * 7919 + c * 104729) % 9973;
   // the letters' font, scaled so one letter advances exactly one cell
   FS = Math.round(cw * 1.6);
-  FONT = `700 ${FS}px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace`;
+  FONT = `400 ${FS}px "Mulmaru Mono", ui-monospace, monospace`;
   actx.font = FONT; XS = cw / (actx.measureText('M').width || cw);
   bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#000'); bg.addColorStop(1, '#000');
@@ -391,20 +439,29 @@ function overlays(yaw) {
 
 // ---------- falling wishes ----------
 const WISH = { pool: [], ids: new Set(), fresh: [], deck: [], active: [], next: 0 };
+// a wish sent from this screen first flies up; it only starts to fall once its flight has landed (and the database has it)
+const MINE = window.WISH_OWN = new Map();
+const norm = window.WISH_NORM = (s) => s.replace(/\s+/g, ' ').trim().slice(0, 40);
+const release = (o) => { WISH.fresh.push({ text: o.text, x: o.x }); MINE.delete(o.text); };
 addEventListener('wish-add', (e) => {
   for (const w of e.detail.items) {
     if (!w || WISH.ids.has(w.id) || typeof w.text !== 'string') continue;
-    const text = w.text.replace(/\s+/g, ' ').trim().slice(0, 40);
+    const text = norm(w.text);
     if (!text) continue;
     WISH.ids.add(w.id); WISH.pool.push(text);
-    if (e.detail.live) WISH.fresh.push(text);
+    if (!e.detail.live) continue;
+    const o = MINE.get(text);
+    if (o) { o.arrived = true; if (o.landed) release(o); }
+    else WISH.fresh.push({ text });
   }
 });
-const [wl, wctx] = mk(), [mc, mctx] = mk(), QR = document.getElementById('qr');
+addEventListener('wish-landed', (e) => { const o = MINE.get(e.detail.text); if (o) { o.landed = true; if (o.arrived) release(o); } });
+const [wl, wctx] = mk(), [mc, mctx] = mk();
 let WFS = 15, mimg;
 function wishLayout() {
   wl.width = W; wl.height = H; mc.width = cols; mc.height = rows; mimg = mctx.createImageData(cols, rows);
   WFS = Math.round(Math.max(10, Math.min(13, Math.min(innerWidth, innerHeight) * 0.019)) * DPR);
+  window.WISH_LAND_PX = WFS * 1.1 / DPR; // CSS size a fresh wish starts at, so the flight can hand over seamlessly
 }
 function wrap(g, text, maxW) {
   const words = text.split(' '), lines = [];
@@ -418,7 +475,7 @@ function wrap(g, text, maxW) {
   return lines.slice(0, 3);
 }
 function pickText() {
-  if (WISH.fresh.length) return [WISH.fresh.shift(), true];
+  if (WISH.fresh.length) { const f = WISH.fresh.shift(); return [f.text, true, f.x]; }
   if (!WISH.pool.length) return [null, false];
   const showing = new Set(WISH.active.map((a) => a.text));
   for (let tries = 0; tries < WISH.pool.length + 2; tries++) {
@@ -430,18 +487,20 @@ function pickText() {
 }
 function spawnWishes(now) {
   const max = W > H ? 18 : 14;
-  if (T < 8.5 || now < WISH.next) return;
+  if ((T < 8.5 && !WISH.fresh.length) || now < WISH.next) return;
   if (WISH.active.length >= max && !WISH.fresh.length) return;
-  const [text, fresh] = pickText(); if (!text) return;
+  const [text, fresh, lx] = pickText(); if (!text) return;
   const u = fresh ? 1 : Math.random(), layer = fresh ? 1 : u < 0.4 ? 0 : u < 0.93 ? 1 : 2;
   const size = WFS * (layer === 0 ? 0.85 : layer === 2 ? 1.15 : 1) * (fresh ? 1.1 : 1);
-  wctx.font = `400 ${size}px "Mulmaru Mono", "Nanum Gothic Coding", monospace`;
+  wctx.font = `400 ${size}px "Mulmaru Mono", monospace`;
   const lines = wrap(wctx, text, Math.min(W * 0.6, size * 17)), lh = size * 1.35;
   const tw = Math.max(...lines.map((l) => wctx.measureText(l).width)), h = lines.length * lh;
   // place it where the top of the screen is least crowded
   let best = 0, bx = W / 2;
-  for (let i = 0; i < 8; i++) {
-    const half = tw * (fresh ? 0.6 : 0.5) + 16 * DPR, x = half + Math.random() * Math.max(1, W - 2 * half);
+  const half = tw * (fresh ? 0.6 : 0.5) + 16 * DPR;
+  if (lx != null) { bx = Math.min(W - half, Math.max(half, lx * DPR)); best = 1e9; }
+  for (let i = 0; i < 8 && best < 1e9; i++) {
+    const x = half + Math.random() * Math.max(1, W - 2 * half);
     let d = 1e9; for (const a of WISH.active) if (a.y(now) < H * 0.3) d = Math.min(d, Math.abs(a.x - x) - (a.tw + tw) / 2);
     if (d > best) { best = d; bx = x; }
   }
@@ -459,7 +518,7 @@ function drawWish(g, w, now) {
   const fade = Math.min(1, age / 1.4) * (1 - sm((y + w.h / 2 - H * 0.2) / (H * 0.72)));
   const pop = w.fresh ? 1 - sm(age / 2.2) : 0, sc = 1 + 0.15 * pop;
   g.globalAlpha = Math.min(1, w.a * fade + pop * 0.4);
-  g.font = `400 ${w.size * sc}px "Mulmaru Mono", "Nanum Gothic Coding", monospace`;
+  g.font = `400 ${w.size * sc}px "Mulmaru Mono", monospace`;
   g.textAlign = 'center'; g.textBaseline = 'top';
   g.fillStyle = pop > 0.05 ? `rgb(255,${244 + 11 * pop | 0},${222 + 33 * pop | 0})` : '#ffeed4';
   g.shadowColor = 'rgba(255,196,110,0.9)'; g.shadowBlur = (w.layer === 2 ? 14 : 7) * DPR + 26 * DPR * pop;
@@ -469,7 +528,7 @@ function wishes(now) {
   spawnWishes(now);
   WISH.active = WISH.active.filter((w) => w.y(now) + w.h / 2 < H * 0.93);
   if (!WISH.active.length) return;
-  // most wishes fall BEHIND the tree: drawn on their own canvas, then the tree's letters (and the QR corner) cut them out.
+  // most wishes fall BEHIND the tree: drawn on their own canvas, then the tree's letters cut them out.
   // a new wish stays in front for its first seconds so the sender sees it arrive.
   const inFront = (w) => w.layer === 2 || (w.fresh && now - w.t0 < 3.5);
   const back = WISH.active.filter((w) => !inFront(w));
@@ -481,7 +540,6 @@ function wishes(now) {
     mctx.putImageData(mimg, 0, 0);
     wctx.shadowBlur = 0; wctx.globalAlpha = 1; wctx.globalCompositeOperation = 'destination-out';
     wctx.drawImage(mc, 0, 0, cols * cw, rows * ch);
-    if (!QR.hidden) { const r = QR.getBoundingClientRect(); wctx.fillRect((r.left - 8) * DPR, (r.top - 8) * DPR, (r.width + 16) * DPR, (r.height + 16) * DPR); }
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1; ctx.drawImage(wl, 0, 0);
   }
   ctx.globalCompositeOperation = 'source-over';
@@ -550,35 +608,25 @@ function frame(now) {
 let t0 = 0, timer, coarse = 0, last = 0, ema = 16, slow = 0;
 addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { layout(); wishLayout(); }, 150); });
 const start = () => { if (t0) return; layout(); wishLayout(); t0 = performance.now(); requestAnimationFrame(frame); };
-(document.fonts && document.fonts.load ? document.fonts.load('700 20px "JetBrains Mono"') : Promise.resolve()).then(start, start);
-if (document.fonts && document.fonts.load) document.fonts.load('16px "Mulmaru Mono"').catch(() => {});
+(document.fonts && document.fonts.load ? document.fonts.load('20px "Mulmaru Mono"') : Promise.resolve()).then(start, start);
 setTimeout(start, 1500);
 const replay = () => { if (t0) { t0 = performance.now(); WISH.active.length = 0; } };
 document.getElementById('replay').addEventListener('click', replay);
 addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  if (e.target.closest && e.target.closest('textarea,input,#sheet')) return;
   if (e.key === 'r' || e.key === 'R') replay();
-  if (e.key === 'q' || e.key === 'Q') { const q = document.getElementById('qr'); q.hidden = !q.hidden; }
 });
 }
 </script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="config.js"></script>
 <script>
 {
-  // QR code pointing at the wish form next to this page
-  const a = document.getElementById('qr'), url = new URL('write.html', location.href).href;
-  a.href = url;
-  if (window.qrcode && location.protocol.startsWith('http')) {
-    const q = qrcode(0, 'M'); q.addData(url); q.make();
-    const n = q.getModuleCount(), c = a.querySelector('canvas'), s = 6; c.width = c.height = n * s;
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
-    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect(k * s, r * s, s, s);
-    a.hidden = false;
-  }
   // no database set up yet (or #demo): show sample wishes so the look can be judged
   const cfg = window.FIREBASE_CONFIG;
   if (!cfg || !cfg.apiKey || location.hash === '#demo') {
+    // pretend to save: the wish comes back as if the database had it
+    window.WISH_SEND = (text) => new Promise((ok) => setTimeout(() => { dispatchEvent(new CustomEvent('wish-add', { detail: { items: [{ id: 'me' + Date.now(), text }], live: true } })); ok(); }, 300));
     document.getElementById('demo').hidden = false;
     const S = ['내년엔 모두 건강하게', '우리 팀 내년에도 화이팅', '연봉 협상 성공하게 해주세요', '야근 없는 2027', '다들 올해 정말 고생 많았어요',
       '가족이랑 여행 가고 싶다', '새해엔 운동 꾸준히 하기', 'Happy new year!', '좋은 사람들과 계속 함께하길', '로또 1등 되게 해주세요',
@@ -589,12 +637,172 @@ addEventListener('keydown', (e) => {
   }
 }
 </script>
+<script>
+{
+const $ = (q) => document.querySelector(q);
+// ---------- ASCII frames: + - | drawn as text around every .box ----------
+function frame(el) {
+  let c = el.querySelector(':scope > canvas.frame');
+  if (!c) { c = document.createElement('canvas'); c.className = 'frame'; c.setAttribute('aria-hidden', 'true'); el.prepend(c); }
+  const w = el.offsetWidth, h = el.offsetHeight; if (!w || !h) return;
+  const d = Math.min(2, window.devicePixelRatio || 1), cw = 6, lh = 12;
+  c.width = Math.round(w * d); c.height = Math.round(h * d);
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+  const col = getComputedStyle(el).getPropertyValue('--fc').trim() || '#ffd27a';
+  g.font = '12px "Mulmaru Mono", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = col; g.shadowColor = col; g.shadowBlur = 6;
+  const nx = Math.max(2, Math.round(w / cw)), ny = Math.max(2, Math.round(h / lh));
+  const sx = (w - cw) / (nx - 1), sy = (h - lh) / (ny - 1), P = (v) => Math.round(v * d) / d;
+  for (let i = 0; i < nx; i++) { const x = P(cw / 2 + i * sx), ch = i === 0 || i === nx - 1 ? '+' : '-'; g.fillText(ch, x, lh / 2); g.fillText(ch, x, P(h - lh / 2)); }
+  for (let j = 1; j < ny - 1; j++) { const y = P(lh / 2 + j * sy); g.fillText('|', cw / 2, y); g.fillText('|', P(w - cw / 2), y); }
+}
+const boxes = [...document.querySelectorAll('.box')];
+const redraw = (b) => requestAnimationFrame(() => frame(b));
+const ro = window.ResizeObserver ? new ResizeObserver((es) => es.forEach((e) => frame(e.target))) : null;
+boxes.forEach((b) => { ro && ro.observe(b); ['pointerenter', 'pointerleave', 'focusin', 'focusout'].forEach((t) => b.addEventListener(t, () => redraw(b))); });
+const drawAll = () => boxes.forEach(frame);
+(document.fonts && document.fonts.load ? document.fonts.load('12px "Mulmaru Mono"') : Promise.resolve()).then(drawAll, drawAll);
+addEventListener('resize', drawAll);
+
+// ---------- the bottom sheet ----------
+const ask = $('#ask'), sheet = $('#sheet'), form = $('#wf'), ta = $('#wt'), cnt = $('#wcnt'), msg = $('#wmsg'), send = $('#wsend'), toastEl = $('#toast');
+const MAX = 40, WAIT = 20; // seconds between two wishes from one device
+const BAD = ['씨발', '시발', 'ㅅㅂ', '병신', 'ㅂㅅ', '개새', '좆', '존나', '지랄', '꺼져', '닥쳐', 'fuck', 'shit', 'bitch'];
+const len = (s) => Array.from(s).length;
+const say = (t, cls) => { msg.textContent = t; msg.className = cls || ''; };
+let open = false, tt;
+const toast = (t) => { toastEl.textContent = t; toastEl.hidden = false; clearTimeout(tt); tt = setTimeout(() => (toastEl.hidden = true), 4000); };
+function openSheet() {
+  if (open) return; open = true;
+  sheet.hidden = false; ask.setAttribute('aria-expanded', 'true');
+  say('40자까지 쓸 수 있어요');
+  requestAnimationFrame(() => { drawAll(); sheet.classList.add('open'); });
+  setTimeout(() => ta.focus({ preventScroll: true }), 60);
+}
+function closeSheet() {
+  if (!open) return; open = false;
+  sheet.classList.remove('open'); ask.setAttribute('aria-expanded', 'false');
+  setTimeout(() => { if (!open) sheet.hidden = true; }, 340);
+  ask.focus({ preventScroll: true });
+}
+ask.addEventListener('click', openSheet);
+sheet.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeSheet(); });
+addEventListener('keydown', (e) => { if (open && e.key === 'Escape') closeSheet(); });
+form.addEventListener('keydown', (e) => { // keep Tab inside the sheet
+  if (e.key !== 'Tab') return;
+  const f = [...form.querySelectorAll('textarea,button:not(:disabled)')], i = f.indexOf(document.activeElement);
+  if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+  else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+});
+ta.addEventListener('input', () => { cnt.textContent = len(ta.value) + '/' + MAX; if (msg.className === 'err') say('40자까지 쓸 수 있어요'); });
+ta.addEventListener('keydown', (e) => { // Enter sends (but not while composing Hangul)
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); form.requestSubmit ? form.requestSubmit() : send.click(); }
+});
+const waitSend = () => new Promise((ok, no) => {
+  const t0 = Date.now(), tick = () => window.WISH_SEND ? ok(window.WISH_SEND) : Date.now() - t0 > 10000 ? no(new Error('database not ready')) : setTimeout(tick, 100);
+  tick();
+});
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = window.WISH_NORM(ta.value);
+  if (!text) return say('소원을 한 줄 적어 주세요.', 'err');
+  if (len(text) > MAX) return say(MAX + '자까지 쓸 수 있어요.', 'err');
+  if (BAD.some((w) => text.toLowerCase().replace(/\s/g, '').includes(w))) return say('조금만 순화해서 다시 써 주세요.', 'err');
+  let lastT = 0; try { lastT = +localStorage.getItem('wish-last') || 0; } catch (_) {}
+  const left = Math.ceil(WAIT - (Date.now() - lastT) / 1000);
+  if (left > 0) return say(left + '초 뒤에 하나 더 보낼 수 있어요.', 'err');
+  try { localStorage.setItem('wish-last', String(Date.now())); } catch (_) {}
+  const from = ta.getBoundingClientRect();
+  const to = { x: innerWidth * (innerWidth < 640 ? 0.5 : Math.random() < 0.5 ? 0.28 : 0.72), y: innerHeight * 0.07 };
+  window.WISH_OWN.set(text, { text, x: to.x, landed: false, arrived: false });
+  ta.value = ''; cnt.textContent = '0/' + MAX;
+  closeSheet();
+  fly(text, from, to);
+  try { await (await waitSend())(text); }
+  catch (err) {
+    console.error(err); window.WISH_OWN.delete(text);
+    try { localStorage.removeItem('wish-last'); } catch (_) {}
+    toast('소원을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+  }
+});
+
+// ---------- the flight: the wish shoots up with a tail of letters, then bursts into stars ----------
+const fx = $('#fx');
+const rnd = (a, b) => a + Math.random() * (b - a);
+function particle(ch, x, y, size, dx, dy, dur, color) {
+  const p = document.createElement('span'); p.className = 'p'; p.textContent = ch;
+  p.style.fontSize = size + 'px'; if (color) p.style.color = color;
+  fx.appendChild(p);
+  const a = p.animate([{ transform: `translate(${x}px,${y}px)`, opacity: 1 }, { transform: `translate(${x + dx}px,${y + dy}px)`, opacity: 0 }], { duration: dur, easing: 'cubic-bezier(.2,.7,.3,1)' });
+  a.onfinish = () => p.remove();
+}
+function fly(text, from, to) {
+  const landed = () => dispatchEvent(new CustomEvent('wish-landed', { detail: { text } }));
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !fx.animate) { landed(); return; }
+  const s1 = window.WISH_LAND_PX || 13;
+  let s0 = 18;
+  const el = document.createElement('div'); el.className = 'fly'; el.textContent = text;
+  const setSize = (s) => { el.style.fontSize = s + 'px'; el.style.lineHeight = Math.round(s * 1.35) + 'px'; el.style.maxWidth = Math.round(s * 17) + 'px'; el.style.whiteSpace = 'normal'; el.style.textAlign = 'center'; };
+  setSize(s0); fx.appendChild(el);
+  if (el.offsetWidth > innerWidth - 24) { s0 = Math.max(12, s0 * (innerWidth - 24) / el.offsetWidth); setSize(s0); }
+  const ew = el.offsetWidth, eh = el.offsetHeight, k1 = s1 / s0;
+  const x0 = from.left + from.width / 2, y0 = from.top + from.height / 2;
+  const x1 = to.x, y1 = to.y + eh * k1 / 2;
+  const cx = x0 + (x1 - x0) * 0.15, cy = y1 + (y0 - y1) * 0.3;
+  const CHARGE = 260, FLIGHT = 1450, t0 = performance.now();
+  const TRAIL = ["'", '.', '|', ':', "'", '.', '*', '+', '`', '·'];
+  let lastP = 0, px = x0, py = y0;
+  particle('슝~', x0 + ew / 2 + 6, y0 - 10, 12, 18, -26, 900, '#fff3cf');
+  const step = (now) => {
+    const t = now - t0;
+    let x, y, sx, sy;
+    if (t < CHARGE) { // a little crouch before take-off
+      const u = t / CHARGE, j = Math.sin(u * Math.PI);
+      x = x0 + (Math.random() - 0.5) * 2 * j; y = y0 + 4 * j; sx = 1 + 0.08 * j; sy = 1 - 0.12 * j;
+    } else {
+      const u = Math.min(1, (t - CHARGE) / FLIGHT), e = 1 - Math.pow(1 - u, 2.6), v = Math.pow(1 - u, 1.6);
+      x = (1 - e) * (1 - e) * x0 + 2 * (1 - e) * e * cx + e * e * x1;
+      y = (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * cy + e * e * y1;
+      const k = 1 + (k1 - 1) * e; sx = k * (1 - 0.14 * v); sy = k * (1 + 0.32 * v);
+      // tail of letters, thick while fast and thinning out near the top
+      if (now - lastP > 14 + 40 * (1 - v)) {
+        lastP = now;
+        const n = v > 0.4 ? 5 : v > 0.1 ? 3 : 1, by = y + eh * sy / 2;
+        // a bright jet straight under the text...
+        if (v > 0.15) particle(v > 0.5 ? '|' : "'", x + rnd(-3, 3), by, 18, 0, rnd(30, 60), rnd(380, 560), '#fff6e4');
+        // ...and sparks spraying out behind it
+        for (let i = 0; i < n; i++) {
+          const ch = TRAIL[(Math.random() * (v > 0.3 ? 5 : TRAIL.length)) | 0];
+          particle(ch, x + rnd(-ew * k / 3, ew * k / 3), by + rnd(-4, 8), Math.random() < 0.4 ? 18 : 12, rnd(-14, 14), rnd(24, 70), rnd(600, 1100), Math.random() < 0.3 ? '#fff' : Math.random() < 0.3 ? '#ffae5c' : null);
+        }
+      }
+      if (u >= 1) {
+        el.style.transform = `translate(${Math.round(x1 - ew / 2)}px,${Math.round(y1 - eh / 2)}px) scale(${k1})`;
+        landed();
+        // star burst where it lands
+        const R = ['-', '-', '|', '|', '\\', '/', '/', '\\'], D = [[1, 0], [-1, 0], [0, -1], [0, 1], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7], [-0.7, -0.7]];
+        const bx = x1 + ew * k1 / 2 + 8, by = y1;
+        D.forEach(([dx, dy], i) => particle(R[i], bx, by, 12, dx * 26, dy * 18, 650, '#fff3cf'));
+        for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2, r = rnd(20, 60); particle('*+.\'·'[i % 5], x1 + rnd(-ew * k1 / 2, ew * k1 / 2), y1 + rnd(-6, 6), 12, Math.cos(a) * r, Math.sin(a) * r * 0.6, rnd(600, 1000)); }
+        el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-out' }).onfinish = () => el.remove();
+        return;
+      }
+    }
+    px = x; py = y;
+    el.style.transform = `translate(${Math.round(x - ew / 2)}px,${Math.round(y - eh / 2)}px) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+}
+</script>
 <script type="module">
 const cfg = window.FIREBASE_CONFIG;
 if (cfg && cfg.apiKey && location.hash !== '#demo') {
   const { initializeApp } = await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js');
-  const { getFirestore, collection, query, orderBy, limit, onSnapshot } = await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js');
+  const { getFirestore, collection, query, orderBy, limit, onSnapshot, addDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js');
   const db = getFirestore(initializeApp(cfg));
+  window.WISH_SEND = (text) => addDoc(collection(db, 'wishes'), { text, createdAt: serverTimestamp() });
   let first = true;
   onSnapshot(query(collection(db, 'wishes'), orderBy('createdAt', 'desc'), limit(500)), (snap) => {
     const items = (first ? snap.docs : snap.docChanges().filter((c) => c.type === 'added').map((c) => c.doc)).map((d) => ({ id: d.id, text: d.data().text }));
