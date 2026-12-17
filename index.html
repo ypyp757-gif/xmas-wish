@@ -22,7 +22,7 @@ button,textarea{font-family:"Mulmaru Mono",monospace}
 .box>canvas.frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #dock{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:16px;z-index:2;transition:opacity .2s}
 #dock.away{opacity:0;pointer-events:none}
-#bye{margin:0;padding-left:.25em;font-family:"Mulmaru Mono",monospace;font-size:clamp(18px,2.4vw,36px);line-height:1;letter-spacing:.25em;white-space:nowrap}
+#bye{margin:0;padding-left:.25em;font-family:"Mulmaru Mono",monospace;font-size:var(--bye,14px);line-height:1;letter-spacing:.25em;white-space:nowrap}
 #bye span{display:inline-block;animation:bulb 3s steps(1,end) infinite,blink 1.9s steps(2,jump-none) infinite;animation-delay:calc(var(--i) * -.5s),calc(var(--j) * -1s)}
 @keyframes bulb{
 0%{color:#ffe6ad;text-shadow:0 0 6px #ffe6ad,0 0 14px rgba(255,230,173,.7)}
@@ -288,6 +288,8 @@ function layout() {
   b2.width = Math.ceil(W / 16); b2.height = Math.ceil(H / 16);
   S = Math.min(W * 0.9 / 2.45, H * 0.8 / 3.15);
   cx = W / 2; cy = H * 0.47 + 0.22 * S;
+  // GOOD BYE 2026 MRPIC spans about half the tree's width (19 letters + spacing = 14.5em), never under 12px
+  document.documentElement.style.setProperty('--bye', Math.max(12, 2 * S / dpr * 0.5 / 14.5).toFixed(1) + 'px');
   Z = new Float32Array(N); PART = new Int8Array(N); OWN = new Int16Array(N); LUM = new Float32Array(N);
   CR = new Float32Array(N); CG = new Float32Array(N); CB = new Float32Array(N); FL = new Float32Array(N); CHR = new Uint8Array(N); HM = new Uint8Array(N);
   HASH = new Int32Array(N);
