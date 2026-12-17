@@ -11,6 +11,8 @@
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
 canvas{display:block;width:100vw;height:100vh;height:100dvh}
 #replay{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,230,180,.35);background:rgba(0,0,0,.4);color:#ffe9be;display:grid;place-items:center;cursor:pointer;opacity:.45;transition:opacity .2s}
+body.clean{cursor:none}
+body.clean #ask,body.clean #replay{visibility:hidden}
 #replay:hover,#replay:focus-visible{opacity:1;outline:none;box-shadow:0 0 14px rgba(255,210,140,.5)}
 #replay svg{width:20px;height:20px}
 #demo{position:fixed;left:16px;top:14px;margin:0;color:rgba(255,233,190,.6);font:12px "Mulmaru Mono",monospace}
@@ -555,10 +557,64 @@ function drawWish(g, w, now) {
     g.fillText(ch, cx0 + Math.sin(age * 1.7 + c.ph) * ci * w.size * 0.7, y + c.line * w.lh * sc + ci * ci * w.size * 1.8);
   }
 }
+// ---------- the ribbon: YEAR END PARTY, draped across the front of the tree (always faces you) ----------
+const RIB_TEXT = '* YEAR END PARTY *';
+function ribbon() {
+  const show = sm(seg(T, 7.4, 8.6)); if (show <= 0) return;
+  const [px, py] = proj(0, -0.3, 0, 0);
+  const N = RIB_TEXT.length + 10;                       // cells across, tails included
+  const fs = Math.round(Math.min(30 * DPR, Math.max(12 * DPR, 2 * Rad(-0.3) * S * 1.5 / N * 2)));
+  const cwR = fs / 2, lh = Math.round(fs * 1.1), x0 = px - N * cwR / 2;
+  const sagK = fs * (0.6 + 0.08 * Math.sin(T * 0.7));
+  const sag = (u) => (1 - (2 * u - 1) ** 2) * sagK;     // hangs lower in the middle
+  const chase = Math.floor(T * 5);
+  const g = ctx;
+  g.save();
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  g.font = `400 ${fs}px "Mulmaru Mono", monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const vis = (c) => Math.abs((c + 0.5) / N - 0.5) * 2 <= show;   // unfurls from the middle out
+  const tail = (c) => c < 3 || c >= N - 3;
+  // the cloth
+  for (let c = 0; c < N; c++) {
+    if (!vis(c)) continue;
+    const u = (c + 0.5) / N, x = Math.floor(x0 + c * cwR), y = py + sag(u);
+    if (tail(c)) { g.fillStyle = 'rgba(70,4,14,0.96)'; g.fillRect(x - 1, Math.round(y - lh * 0.15), Math.ceil(cwR) + 2, Math.round(lh * 1.3)); }
+    else { g.fillStyle = 'rgba(128,10,30,0.93)'; g.fillRect(x - 1, Math.round(y - lh * 1.5), Math.ceil(cwR) + 2, Math.round(lh * 3)); }
+  }
+  // the letters on it
+  const put = (ch, c, row, col, glow, blur) => {
+    const u = (c + 0.5) / N;
+    g.fillStyle = col; g.shadowColor = glow || col; g.shadowBlur = blur || 0;
+    g.fillText(ch, Math.round(x0 + c * cwR + cwR / 2), Math.round(py + sag(u) + row * lh));
+  };
+  const t0 = 3 + Math.floor((N - 6 - RIB_TEXT.length) / 2);
+  for (let c = 0; c < N; c++) {
+    if (!vis(c)) continue;
+    if (tail(c)) { // swallow-tail ends, hanging a little lower
+      const L = c < 3, k = L ? c : N - 1 - c;
+      put(k === 0 ? (L ? '<' : '>') : k === 1 ? '=' : (L ? '|' : '|'), c, 0.5, '#e0a94f', '#a0601a', 4 * DPR);
+      continue;
+    }
+    const edge = c === 3 || c === N - 4;
+    // top and bottom hems: a string of bulbs chasing through the light colours
+    if (edge) { put('.', c, -1, '#ffd27a'); put("'", c, 1, '#ffd27a'); put('|', c, 0, '#ffd27a', '#c98a2a', 4 * DPR); }
+    else if ((c - 4) % 2 === 0) {
+      const b1 = BULB_COL[((c >> 1) + chase) % 6], b2 = BULB_COL[((c >> 1) + chase + 3) % 6];
+      const css = (b) => `rgb(${b[0] * 255 | 0},${b[1] * 255 | 0},${b[2] * 255 | 0})`;
+      put('o', c, -1, css(b1), css(b1), 8 * DPR); put('o', c, 1, css(b2), css(b2), 8 * DPR);
+    } else { put('-', c, -1, '#b07a2c'); put('-', c, 1, '#b07a2c'); }
+    const ti = c - t0;
+    if (!edge && ti >= 0 && ti < RIB_TEXT.length) {
+      const ch = RIB_TEXT[ti];
+      if (ch === '*') put('*', c, 0, (chase + ti) % 2 ? '#fff6dc' : '#ffd27a', '#ffcc66', 10 * DPR);
+      else if (ch !== ' ') put(ch, c, 0, '#fff1c9', 'rgba(255,200,100,0.95)', 9 * DPR);
+    }
+  }
+  g.restore();
+}
 function wishes(now) {
   spawnWishes(now);
   WISH.active = WISH.active.filter((w) => w.y(now) + w.h / 2 < H * 0.8);
-  if (!WISH.active.length) return;
   // most wishes fall BEHIND the tree: drawn on their own canvas, then the tree's letters cut them out.
   // a new wish stays in front for its first seconds so the sender sees it arrive.
   const inFront = (w) => w.layer === 2 || (w.fresh && now - w.t0 < 3.5);
@@ -573,6 +629,7 @@ function wishes(now) {
     wctx.drawImage(mc, 0, 0, cols * cw, rows * ch);
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1; ctx.drawImage(wl, 0, 0);
   }
+  ribbon(); // over the tree and the wishes behind it, under the wishes in front
   ctx.globalCompositeOperation = 'source-over';
   for (const w of WISH.active) if (inFront(w)) drawWish(ctx, w, now);
   ctx.shadowBlur = 0; ctx.globalAlpha = 1;
@@ -643,10 +700,13 @@ const start = () => { if (t0) return; layout(); wishLayout(); t0 = performance.n
 setTimeout(start, 1500);
 const replay = () => { if (t0) { t0 = performance.now(); WISH.active.length = 0; } };
 document.getElementById('replay').addEventListener('click', replay);
+// R: replay · H: hide/show the buttons (by key position, so it also works with the Korean layout)
+if (/[?&]ui=off/.test(location.search)) document.body.classList.add('clean');
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
   if (e.target.closest && e.target.closest('textarea,input,#sheet')) return;
-  if (e.key === 'r' || e.key === 'R') replay();
+  if (e.code === 'KeyR') replay();
+  if (e.code === 'KeyH') document.body.classList.toggle('clean');
 });
 }
 </script>
