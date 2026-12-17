@@ -454,63 +454,77 @@ function overlays(yaw) {
   }
 }
 
-// ---------- YEAR END PARTY: big letters built out of the same text cells, either side of the tree ----------
-const F5 = {
-  Y: ['#...#', '.#.#.', '..#..', '..#..', '..#..'], E: ['#####', '#....', '####.', '#....', '#####'],
-  A: ['.###.', '#...#', '#####', '#...#', '#...#'], R: ['####.', '#...#', '####.', '#..#.', '#...#'],
-  N: ['#...#', '##..#', '#.#.#', '#..##', '#...#'], D: ['####.', '#...#', '#...#', '#...#', '####.'],
-  P: ['####.', '#...#', '####.', '#....', '#....'], T: ['#####', '..#..', '..#..', '..#..', '..#..'],
+// ---------- YEAR END PARTY: a band of block letters wrapped round the tree, turning with it ----------
+// 4x5 letters; each lit pixel is a little patch of the cone's surface, so the letters turn, foreshorten and hide like the branches do
+const F4 = {
+  Y: ['#..#', '#..#', '.##.', '.##.', '.##.'], E: ['####', '#...', '###.', '#...', '####'],
+  A: ['.##.', '#..#', '####', '#..#', '#..#'], R: ['###.', '#..#', '###.', '#.#.', '#..#'],
+  N: ['#..#', '##.#', '#.##', '#..#', '#..#'], D: ['###.', '#..#', '#..#', '#..#', '###.'],
+  P: ['###.', '#..#', '###.', '#...', '#...'], T: ['####', '.##.', '.##.', '.##.', '.##.'],
+  '*': ['....', '.#..', '###.', '.#..', '....'],
 };
-const TITLE_L = ['YEAR', 'END'], TITLE_R = ['PARTY'];
-const TPOOL = Array.from('#@%&$8#@', (c) => c.charCodeAt(0));
-function stampLetter(chr, c0, r0, s, li) {
-  const g = F5[chr];
-  for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) {
-    if (g[y][x] !== '#') continue;
-    for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) {
-      const c = c0 + x * s + dx, r = r0 + y * s + dy;
-      if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
-      const k = r * cols + c, h = HASH[k];
-      const ap = 7.2 + (h % 997) / 997 * 1.1 + li * 0.06; if (T < ap) continue;   // letters sparkle in
-      const f = 1 - sm((T - ap) / 0.45);
-      // a slow shine sweeps across, and now and then a cell lights up like a bulb
-      const wave = 0.72 + 0.32 * Math.sin(T * 1.8 - c * 0.12 - r * 0.05);
-      let R = 1, G = 0.8, B = 0.42;
-      const tw = (h + Math.floor(T * 3)) % 41;
-      if (tw === 0) { const q = BULB_COL[(h >> 3) % 6]; R = q[0]; G = q[1]; B = q[2]; }
-      const br = (tw === 0 ? 1.15 : wave) * (1 + f * 0.8);
-      CHR[k] = TPOOL[(h + ((T * 1.2 + h % 7) | 0)) % TPOOL.length];
-      CR[k] = Math.min(1.3, (R + (1 - R) * f) * br); CG[k] = Math.min(1.3, (G + (1 - G) * f) * br); CB[k] = Math.min(1.3, (B + (1 - B) * f) * br);
-      PART[k] = 60; Z[k] = -9;
+const BAND_TEXT = 'YEAR END PARTY *', BAND_COPIES = 2, BAND_Y = -0.78, BAND_TALL = 1.6;
+let BAND = null, bandKey = '';
+function buildBand() {
+  // columns: letters are 4 wide + 1 gap, a space is 2
+  const cells = [];
+  let col = 0;
+  for (let c = 0; c < BAND_COPIES; c++) for (const ch of BAND_TEXT) {
+    if (ch === ' ') { col += 2; continue; }
+    const g = F4[ch];
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 4; x++) if (g[y][x] === '#') cells.push({ col: col + x, row: y, orn: ch === '*' });
+    col += 5;
+  }
+  const total = col, dTh = TAU / total, dY = ch / S * BAND_TALL;   // one letter pixel ~ 1.6 text cells tall
+  const pts = [];
+  const add = (cc, rr, kind) => { const th = cc * dTh, y = BAND_Y + (2.5 - rr) * dY, r = Rad(y) + 0.11; pts.push(Math.cos(th) * r, y, Math.sin(th) * r, th, kind, Math.floor(cc)); };
+  // kind 2: the strip behind the letters, where the branches are dimmed so the letters stand out
+  for (let cc = 0; cc < total; cc += 0.34) for (let rr = -0.9; rr < 5.9; rr += 0.3) add(cc, rr, 2);
+  // kind 0: letter pixel, kind 1: the little star ornament between copies
+  for (const q of cells) for (let sy = 0; sy < 3; sy++) for (let sx = 0; sx < 3; sx++) add(q.col + 0.17 + sx * 0.33, q.row + 0.17 + sy * 0.33, q.orn ? 1 : 0);
+  return Float32Array.from(pts);
+}
+function band(yaw) {
+  if (T < 7.0) return;
+  const key = cols + 'x' + rows + ':' + S.toFixed(1);
+  if (key !== bandKey) { BAND = buildBand(); bandKey = key; }
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+  for (let i = 0; i < BAND.length; i += 6) {
+    let x = BAND[i], y = BAND[i + 1], z = BAND[i + 2];
+    const th = BAND[i + 3], orn = BAND[i + 4], bc = BAND[i + 5];
+    // facing: the outward normal's depth after turning (negative = towards us)
+    const nz = Math.sin(th - yaw);
+    const face = -nz;
+    if (face < 0.18) continue;                                     // the side and back of the band stay hidden
+    let a = x * cyw + z * syw; z = -x * syw + z * cyw; x = a;
+    a = y * pc - z * ps; z = y * ps + z * pc; y = a;
+    const p = DIST / (DIST + z);
+    const c = Math.floor((cx + x * S * p) / cw), r = Math.floor((cy - y * S * p) / ch);
+    if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+    const k = r * cols + c;
+    const h = HASH[k];
+    if (orn === 2) { // dim what is behind: keep the texture, lose the brightness
+      if (PART[k] === 60 || PART[k] === 61) continue;
+      const d = 1 - (1 - (0.14 + 0.5 * (1 - sm((face - 0.18) / 0.5)))) * sm(seg(T, 7.0, 8.0));
+      CR[k] *= d; CG[k] *= d; CB[k] *= d; PART[k] = 61; continue;
     }
+    if (z >= Z[k] + 0.02 && PART[k] !== 61) continue;
+    const ap = 7.0 + ((bc * 37) % 100) / 100 * 1.2; if (T < ap) continue;   // letters light up one by one
+    const f = 1 - sm((T - ap) / 0.45);
+    const lit = sm((face - 0.18) / 0.5);                           // dim towards the sides
+    let R, G, B;
+    if (orn) { const q = BULB_COL[2 + ((bc + Math.floor(T * 2)) % 4)]; R = q[0]; G = q[1]; B = q[2]; }
+    else {
+      R = 1; G = 0.8; B = 0.42;
+      if ((h + Math.floor(T * 3)) % 47 === 0) { const q = BULB_COL[(h >> 3) % 6]; R = q[0]; G = q[1]; B = q[2]; }
+    }
+    const br = (0.25 + 0.78 * lit) * (0.88 + 0.14 * Math.sin(T * 1.8 - bc * 0.15)) * (1 + f * 0.8);
+    CHR[k] = orn ? 42 : (h + ((T * 1.5) | 0)) % 9 ? 35 : 64; // mostly #, now and then @
+    CR[k] = Math.min(1.3, (R + (1 - R) * f) * br); CG[k] = Math.min(1.3, (G + (1 - G) * f) * br); CB[k] = Math.min(1.3, (B + (1 - B) * f) * br);
+    Z[k] = z; PART[k] = 60;
   }
 }
-function title() {
-  if (T < 7.2) return;
-  const midR = Math.round((cy - 0.2 * S) / ch);
-  const edgeL = Math.floor((cx - 1.06 * S) / cw), edgeR = Math.ceil((cx + 1.06 * S) / cw);
-  const side = Math.min(edgeL, cols - edgeR) - 3;               // free cells on each side of the tree
-  const wordW = (w, s) => w.length * 5 * s + (w.length - 1) * s;
-  let s = Math.min(3, Math.floor(side / wordW('PARTY', 1)));
-  let li = 0;
-  if (s >= 1 && W > H) {
-    // wide screen: words written across, left block = YEAR / END, right block = PARTY
-    const lineH = 5 * s, gap = 2 * s;
-    const hL = TITLE_L.length * lineH + (TITLE_L.length - 1) * gap, hR = TITLE_R.length * lineH;
-    TITLE_L.forEach((w, i) => { let c = Math.round(edgeL / 2 - wordW(w, s) / 2), r = midR - Math.round(hL / 2) + i * (lineH + gap); for (const ch of w) { stampLetter(ch, c, r, s, li++); c += 6 * s; } });
-    TITLE_R.forEach((w, i) => { let c = Math.round((edgeR + cols) / 2 - wordW(w, s) / 2), r = midR - Math.round(hR / 2) + i * (lineH + gap); for (const ch of w) { stampLetter(ch, c, r, s, li++); c += 6 * s; } });
-  } else {
-    // tall screen: letters stacked downwards, YEAR END on the left, PARTY on the right
-    const colH = (n, sp) => n * 6 * sp;
-    s = Math.max(1, Math.min(3, Math.floor(side / 5), Math.floor(rows * 0.6 / (colH(7, 1) + 2))));
-    const stack = (words, cc) => {
-      const n = words.join('').length, hh = colH(n, s) + (words.length - 1) * s * 2;
-      let r = midR - Math.round(hh / 2);
-      words.forEach((w) => { for (const ch of w) { stampLetter(ch, cc - Math.round(2.5 * s), r, s, li++); r += 6 * s; } r += 2 * s; });
-    };
-    stack(TITLE_L, Math.round(edgeL / 2)); stack(TITLE_R, Math.round((edgeR + cols) / 2));
-  }
-}
+const TPOOL = Array.from('#@%&$8#@', (c) => c.charCodeAt(0));
 
 // ---------- falling wishes ----------
 const WISH = { pool: [], ids: new Set(), fresh: [], deck: [], active: [], next: 0 };
@@ -690,7 +704,7 @@ function frame(now) {
   splat(STAR, 0.25 * Math.sin(T * 0.6), { spec: 0.5, rim: 0, cull: false, oy: STAR_Y });
   cells();
   overlays(yaw);
-  title();
+  band(yaw);
   draw();
   wishes(now / 1000);
   requestAnimationFrame(frame);
