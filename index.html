@@ -454,6 +454,64 @@ function overlays(yaw) {
   }
 }
 
+// ---------- YEAR END PARTY: big letters built out of the same text cells, either side of the tree ----------
+const F5 = {
+  Y: ['#...#', '.#.#.', '..#..', '..#..', '..#..'], E: ['#####', '#....', '####.', '#....', '#####'],
+  A: ['.###.', '#...#', '#####', '#...#', '#...#'], R: ['####.', '#...#', '####.', '#..#.', '#...#'],
+  N: ['#...#', '##..#', '#.#.#', '#..##', '#...#'], D: ['####.', '#...#', '#...#', '#...#', '####.'],
+  P: ['####.', '#...#', '####.', '#....', '#....'], T: ['#####', '..#..', '..#..', '..#..', '..#..'],
+};
+const TITLE_L = ['YEAR', 'END'], TITLE_R = ['PARTY'];
+const TPOOL = Array.from('#@%&$8#@', (c) => c.charCodeAt(0));
+function stampLetter(chr, c0, r0, s, li) {
+  const g = F5[chr];
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) {
+    if (g[y][x] !== '#') continue;
+    for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) {
+      const c = c0 + x * s + dx, r = r0 + y * s + dy;
+      if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+      const k = r * cols + c, h = HASH[k];
+      const ap = 7.2 + (h % 997) / 997 * 1.1 + li * 0.06; if (T < ap) continue;   // letters sparkle in
+      const f = 1 - sm((T - ap) / 0.45);
+      // a slow shine sweeps across, and now and then a cell lights up like a bulb
+      const wave = 0.72 + 0.32 * Math.sin(T * 1.8 - c * 0.12 - r * 0.05);
+      let R = 1, G = 0.8, B = 0.42;
+      const tw = (h + Math.floor(T * 3)) % 41;
+      if (tw === 0) { const q = BULB_COL[(h >> 3) % 6]; R = q[0]; G = q[1]; B = q[2]; }
+      const br = (tw === 0 ? 1.15 : wave) * (1 + f * 0.8);
+      CHR[k] = TPOOL[(h + ((T * 1.2 + h % 7) | 0)) % TPOOL.length];
+      CR[k] = Math.min(1.3, (R + (1 - R) * f) * br); CG[k] = Math.min(1.3, (G + (1 - G) * f) * br); CB[k] = Math.min(1.3, (B + (1 - B) * f) * br);
+      PART[k] = 60; Z[k] = -9;
+    }
+  }
+}
+function title() {
+  if (T < 7.2) return;
+  const midR = Math.round((cy - 0.2 * S) / ch);
+  const edgeL = Math.floor((cx - 1.06 * S) / cw), edgeR = Math.ceil((cx + 1.06 * S) / cw);
+  const side = Math.min(edgeL, cols - edgeR) - 3;               // free cells on each side of the tree
+  const wordW = (w, s) => w.length * 5 * s + (w.length - 1) * s;
+  let s = Math.min(3, Math.floor(side / wordW('PARTY', 1)));
+  let li = 0;
+  if (s >= 1 && W > H) {
+    // wide screen: words written across, left block = YEAR / END, right block = PARTY
+    const lineH = 5 * s, gap = 2 * s;
+    const hL = TITLE_L.length * lineH + (TITLE_L.length - 1) * gap, hR = TITLE_R.length * lineH;
+    TITLE_L.forEach((w, i) => { let c = Math.round(edgeL / 2 - wordW(w, s) / 2), r = midR - Math.round(hL / 2) + i * (lineH + gap); for (const ch of w) { stampLetter(ch, c, r, s, li++); c += 6 * s; } });
+    TITLE_R.forEach((w, i) => { let c = Math.round((edgeR + cols) / 2 - wordW(w, s) / 2), r = midR - Math.round(hR / 2) + i * (lineH + gap); for (const ch of w) { stampLetter(ch, c, r, s, li++); c += 6 * s; } });
+  } else {
+    // tall screen: letters stacked downwards, YEAR END on the left, PARTY on the right
+    const colH = (n, sp) => n * 6 * sp;
+    s = Math.max(1, Math.min(3, Math.floor(side / 5), Math.floor(rows * 0.6 / (colH(7, 1) + 2))));
+    const stack = (words, cc) => {
+      const n = words.join('').length, hh = colH(n, s) + (words.length - 1) * s * 2;
+      let r = midR - Math.round(hh / 2);
+      words.forEach((w) => { for (const ch of w) { stampLetter(ch, cc - Math.round(2.5 * s), r, s, li++); r += 6 * s; } r += 2 * s; });
+    };
+    stack(TITLE_L, Math.round(edgeL / 2)); stack(TITLE_R, Math.round((edgeR + cols) / 2));
+  }
+}
+
 // ---------- falling wishes ----------
 const WISH = { pool: [], ids: new Set(), fresh: [], deck: [], active: [], next: 0 };
 // a wish sent from this screen first flies up; it only starts to fall once its flight has landed (and the database has it)
@@ -557,61 +615,6 @@ function drawWish(g, w, now) {
     g.fillText(ch, cx0 + Math.sin(age * 1.7 + c.ph) * ci * w.size * 0.7, y + c.line * w.lh * sc + ci * ci * w.size * 1.8);
   }
 }
-// ---------- the ribbon: YEAR END PARTY, draped across the front of the tree (always faces you) ----------
-const RIB_TEXT = '* YEAR END PARTY *';
-function ribbon() {
-  const show = sm(seg(T, 7.4, 8.6)); if (show <= 0) return;
-  const [px, py] = proj(0, -0.3, 0, 0);
-  const N = RIB_TEXT.length + 10;                       // cells across, tails included
-  const fs = Math.round(Math.min(30 * DPR, Math.max(12 * DPR, 2 * Rad(-0.3) * S * 1.5 / N * 2)));
-  const cwR = fs / 2, lh = Math.round(fs * 1.1), x0 = px - N * cwR / 2;
-  const sagK = fs * (0.6 + 0.08 * Math.sin(T * 0.7));
-  const sag = (u) => (1 - (2 * u - 1) ** 2) * sagK;     // hangs lower in the middle
-  const chase = Math.floor(T * 5);
-  const g = ctx;
-  g.save();
-  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-  g.font = `400 ${fs}px "Mulmaru Mono", monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const vis = (c) => Math.abs((c + 0.5) / N - 0.5) * 2 <= show;   // unfurls from the middle out
-  const tail = (c) => c < 3 || c >= N - 3;
-  // the cloth
-  for (let c = 0; c < N; c++) {
-    if (!vis(c)) continue;
-    const u = (c + 0.5) / N, x = Math.floor(x0 + c * cwR), y = py + sag(u);
-    if (tail(c)) { g.fillStyle = 'rgba(70,4,14,0.96)'; g.fillRect(x - 1, Math.round(y - lh * 0.15), Math.ceil(cwR) + 2, Math.round(lh * 1.3)); }
-    else { g.fillStyle = 'rgba(128,10,30,0.93)'; g.fillRect(x - 1, Math.round(y - lh * 1.5), Math.ceil(cwR) + 2, Math.round(lh * 3)); }
-  }
-  // the letters on it
-  const put = (ch, c, row, col, glow, blur) => {
-    const u = (c + 0.5) / N;
-    g.fillStyle = col; g.shadowColor = glow || col; g.shadowBlur = blur || 0;
-    g.fillText(ch, Math.round(x0 + c * cwR + cwR / 2), Math.round(py + sag(u) + row * lh));
-  };
-  const t0 = 3 + Math.floor((N - 6 - RIB_TEXT.length) / 2);
-  for (let c = 0; c < N; c++) {
-    if (!vis(c)) continue;
-    if (tail(c)) { // swallow-tail ends, hanging a little lower
-      const L = c < 3, k = L ? c : N - 1 - c;
-      put(k === 0 ? (L ? '<' : '>') : k === 1 ? '=' : (L ? '|' : '|'), c, 0.5, '#e0a94f', '#a0601a', 4 * DPR);
-      continue;
-    }
-    const edge = c === 3 || c === N - 4;
-    // top and bottom hems: a string of bulbs chasing through the light colours
-    if (edge) { put('.', c, -1, '#ffd27a'); put("'", c, 1, '#ffd27a'); put('|', c, 0, '#ffd27a', '#c98a2a', 4 * DPR); }
-    else if ((c - 4) % 2 === 0) {
-      const b1 = BULB_COL[((c >> 1) + chase) % 6], b2 = BULB_COL[((c >> 1) + chase + 3) % 6];
-      const css = (b) => `rgb(${b[0] * 255 | 0},${b[1] * 255 | 0},${b[2] * 255 | 0})`;
-      put('o', c, -1, css(b1), css(b1), 8 * DPR); put('o', c, 1, css(b2), css(b2), 8 * DPR);
-    } else { put('-', c, -1, '#b07a2c'); put('-', c, 1, '#b07a2c'); }
-    const ti = c - t0;
-    if (!edge && ti >= 0 && ti < RIB_TEXT.length) {
-      const ch = RIB_TEXT[ti];
-      if (ch === '*') put('*', c, 0, (chase + ti) % 2 ? '#fff6dc' : '#ffd27a', '#ffcc66', 10 * DPR);
-      else if (ch !== ' ') put(ch, c, 0, '#fff1c9', 'rgba(255,200,100,0.95)', 9 * DPR);
-    }
-  }
-  g.restore();
-}
 function wishes(now) {
   spawnWishes(now);
   WISH.active = WISH.active.filter((w) => w.y(now) + w.h / 2 < H * 0.8);
@@ -629,7 +632,6 @@ function wishes(now) {
     wctx.drawImage(mc, 0, 0, cols * cw, rows * ch);
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1; ctx.drawImage(wl, 0, 0);
   }
-  ribbon(); // over the tree and the wishes behind it, under the wishes in front
   ctx.globalCompositeOperation = 'source-over';
   for (const w of WISH.active) if (inFront(w)) drawWish(ctx, w, now);
   ctx.shadowBlur = 0; ctx.globalAlpha = 1;
@@ -688,6 +690,7 @@ function frame(now) {
   splat(STAR, 0.25 * Math.sin(T * 0.6), { spec: 0.5, rim: 0, cull: false, oy: STAR_Y });
   cells();
   overlays(yaw);
+  title();
   draw();
   wishes(now / 1000);
   requestAnimationFrame(frame);
